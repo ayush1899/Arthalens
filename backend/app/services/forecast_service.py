@@ -1,0 +1,204 @@
+"""Forecast orchestration: features -> walk-forward evidence -> calibrated
+forecast with abstention and explainability. Never promises outcomes."""
+
+from __future__ import annotations
+
+import math
+from datetime import date, timedelta
+from typing import Any, cast
+
+from app.core.disclaimers import FORECAST
+from app.core.indian import now_utc
+from app.ml import backtest
+from app.ml.features import FEATURE_NAMES, build_features, make_labels
+from app.ml.logreg import SoftmaxRegression, Standardizer
+from app.models.forecast import (
+    SIGNAL_ABSTAIN,
+    SIGNAL_BEARISH,
+    SIGNAL_BULLISH,
+    SIGNAL_NEUTRAL,
+)
+from app.providers.registry import get_registry
+
+HORIZONS: dict[str, dict[str, Any]] = {
+    "1d": {"steps": 1, "neutral_band": 0.005, "label": "next trading session"},
+    "5d": {"steps": 5, "neutral_band": 0.015, "label": "next 5 trading sessions"},
+    "20d": {"steps": 20, "neutral_band": 0.03, "label": "next 20 trading sessions"},
+}
+
+CONFIDENCE_THRESHOLD = 0.45
+MODEL_VERSION = "logreg-softmax-v1"
+
+
+def _probability_definition(horizon_key: str, neutral_band: float) -> str:
+    label = HORIZONS[horizon_key]["label"]
+    pct = neutral_band * 100
+    return (
+        f"Probabilities refer to the close-to-close return over the {label}. "
+        f"'Up' means a return above +{pct:.2f}%, 'Down' means below -{pct:.2f}%, "
+        f"'Neutral' means within +/-{pct:.2f}%. Estimated by a calibrated logistic "
+        "model on demo data; they are probabilities, not guarantees."
+    )
+
+
+def generate_forecast(symbol: str, horizon_key: str = "1d", *, seed: int = 42) -> dict:
+    if horizon_key not in HORIZONS:
+        horizon_key = "1d"
+    cfg = HORIZONS[horizon_key]
+    horizon = cfg["steps"]
+    neutral_band = cfg["neutral_band"]
+
+    registry = get_registry()
+    from app.providers.fixtures.data import EQUITIES
+
+    base = next((e["base"] for e in EQUITIES if e["symbol"] == symbol.upper()), None)
+    series = registry.historical.get_bars(symbol, end=date.today())
+    if base is None or not series:
+        return _abstain(symbol, horizon_key, ["instrument_unknown_or_no_data"], None)
+
+    bars = [b.model_dump() for b in series.bars]
+    provenance = series.provenance
+    fm = build_features(bars)
+    if len(fm.rows) < 80:
+        return _abstain(symbol, horizon_key, ["insufficient_history"], provenance)
+
+    # ---- out-of-sample evidence via walk-forward ----
+    wf = backtest.walk_forward(fm, horizon=horizon, neutral_band=neutral_band, seed=seed)
+    if wf.get("status") != "ok":
+        return _abstain(symbol, horizon_key, ["insufficient_oos_data"], provenance, wf=wf)
+
+    # ---- final model on all labelled rows ----
+    labels = make_labels(fm.closes, horizon, neutral_band)
+    train_idx = [i for i, y in enumerate(labels) if y is not None]
+    X = [fm.rows[i] for i in train_idx]
+    y = cast(list[int], [labels[i] for i in train_idx])
+    scaler = Standardizer().fit(X)
+    model = SoftmaxRegression(seed=seed).fit(scaler.transform(X), y)
+
+    x_last = fm.rows[-1]
+    xs_last = scaler.transform([x_last])[0]
+    probs = model.predict_proba_one(xs_last)  # [down, up, neutral]
+    p_down, p_up, p_neutral = probs
+
+    # ---- abstention logic ----
+    abstain_reasons: list[str] = []
+    if provenance.is_stale:
+        abstain_reasons.append("data_stale")
+    if max(probs) < CONFIDENCE_THRESHOLD:
+        abstain_reasons.append("low_confidence")
+    if not backtest.beats_baselines(wf):
+        abstain_reasons.append("does_not_beat_baselines")
+    # out-of-distribution: any standardized feature far in the tail
+    if any(abs(v) > 4.0 for v in xs_last):
+        abstain_reasons.append("out_of_distribution")
+
+    # ---- expected return / interval / scenarios ----
+    daily_vol = x_last[FEATURE_NAMES.index("volatility_20")] or 0.01
+    sigma_h = daily_vol * math.sqrt(horizon)
+    expected_move = (p_up - p_down) * sigma_h
+    scenarios = {
+        "bull": round(expected_move + sigma_h, 4),
+        "base": round(expected_move, 4),
+        "bear": round(expected_move - sigma_h, 4),
+    }
+    return_low = round(expected_move - 1.64 * sigma_h, 4)
+    return_high = round(expected_move + 1.64 * sigma_h, 4)
+    downside_risk = round(p_down * sigma_h, 4)
+
+    confidence = round(max(probs), 4)
+    data_quality = 0.9 if not provenance.is_stale else 0.4
+
+    if abstain_reasons:
+        signal = SIGNAL_ABSTAIN
+    else:
+        top = probs.index(max(probs))
+        signal = {0: SIGNAL_BEARISH, 1: SIGNAL_BULLISH, 2: SIGNAL_NEUTRAL}[top]
+
+    explanation = _build_explanation(model, x_last, xs_last, wf, horizon_key, provenance)
+
+    return {
+        "symbol": symbol.upper(),
+        "horizon": horizon_key,
+        "horizon_label": cfg["label"],
+        "signal": signal,
+        "abstained": bool(abstain_reasons),
+        "abstain_reasons": abstain_reasons,
+        "probabilities": {
+            "up": round(p_up, 4),
+            "down": round(p_down, 4),
+            "neutral": round(p_neutral, 4),
+        },
+        "probability_definition": _probability_definition(horizon_key, neutral_band),
+        "expected_return": round(expected_move, 4),
+        "prediction_interval_90pct": [return_low, return_high],
+        "expected_volatility": round(sigma_h, 4),
+        "downside_risk": downside_risk,
+        "scenarios": scenarios,
+        "model_confidence": confidence,
+        "data_quality_score": data_quality,
+        "model_version": MODEL_VERSION,
+        "created_at": now_utc().isoformat(),
+        "expires_at": (now_utc() + timedelta(days=max(1, horizon))).isoformat(),
+        "out_of_sample_performance": wf,
+        "explanation": explanation,
+        "invalidation_conditions": [
+            "A corporate action (split/bonus/dividend) not yet reflected in prices.",
+            "A material news event or exchange filing after this timestamp.",
+            "A market regime shift (volatility spike) beyond the training range.",
+            "Data becoming stale or the provider degrading.",
+        ],
+        "provenance": provenance.model_dump(mode="json"),
+        "disclaimer": FORECAST,
+    }
+
+
+def _build_explanation(model, x_last, xs_last, wf, horizon_key, provenance) -> dict:
+    # linear attribution for the 'up' class (NOT causal)
+    contrib = model.feature_contributions(xs_last)[1]
+    paired = sorted(zip(FEATURE_NAMES, contrib, strict=True), key=lambda kv: kv[1], reverse=True)
+    positives = [{"feature": f, "contribution": round(c, 4)} for f, c in paired if c > 0][:4]
+    negatives = [{"feature": f, "contribution": round(c, 4)} for f, c in paired if c < 0][-4:]
+    return {
+        "definition": _probability_definition(horizon_key, HORIZONS[horizon_key]["neutral_band"]),
+        "model_version": MODEL_VERSION,
+        "data_window_bars": len(x_last) and wf.get("n_oos"),
+        "primary_positive_factors": positives,
+        "primary_negative_factors": negatives,
+        "important_features": FEATURE_NAMES,
+        "same_horizon_performance": wf.get("model"),
+        "baseline_comparison": wf.get("baselines"),
+        "calibration_curve": wf.get("reliability_curve"),
+        "confidence_limitations": (
+            "Feature attributions are linear and show association, not causation. "
+            "Metrics are out-of-sample on demo data and may not hold on live data."
+        ),
+        "data_source_timestamps": {
+            "market_timestamp": provenance.market_timestamp.isoformat() if provenance.market_timestamp else None,
+            "retrieved_at": provenance.retrieved_at.isoformat(),
+        },
+        "known_missing_information": [
+            "Point-in-time fundamentals",
+            "Live corporate-action adjustments",
+            "Verified intraday news flow",
+        ],
+        "ai_usage": "Forecast generated by a statistical model (multinomial logistic regression).",
+    }
+
+
+def _abstain(symbol, horizon_key, reasons, provenance, wf=None) -> dict:
+    cfg = HORIZONS.get(horizon_key, HORIZONS["1d"])
+    return {
+        "symbol": symbol.upper(),
+        "horizon": horizon_key,
+        "horizon_label": cfg["label"],
+        "signal": SIGNAL_ABSTAIN,
+        "abstained": True,
+        "abstain_reasons": reasons,
+        "message": "Insufficient confidence - no actionable signal.",
+        "probabilities": None,
+        "model_version": MODEL_VERSION,
+        "created_at": now_utc().isoformat(),
+        "out_of_sample_performance": wf,
+        "provenance": provenance.model_dump(mode="json") if provenance else None,
+        "disclaimer": FORECAST,
+    }

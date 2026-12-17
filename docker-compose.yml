@@ -1,0 +1,133 @@
+# Bharat Market Advisor - full local stack.
+#   docker compose up --build
+# Optional monitoring:
+#   docker compose --profile monitoring up --build
+
+x-backend-env: &backend-env
+  BMA_PRODUCT_NAME: ${BMA_PRODUCT_NAME:-Bharat Market Advisor}
+  BMA_ENVIRONMENT: ${BMA_ENVIRONMENT:-development}
+  BMA_DATA_MODE: ${BMA_DATA_MODE:-DEMO}
+  BMA_JWT_SECRET: ${BMA_JWT_SECRET:-dev-only-change-me-please-0123456789abcdef0123456789abcdef}
+  BMA_DATABASE_URL: postgresql+psycopg://bma:${POSTGRES_PASSWORD:-bma}@postgres:5432/bma
+  BMA_REDIS_URL: redis://redis:6379/0
+  BMA_CELERY_BROKER_URL: redis://redis:6379/1
+  BMA_CELERY_RESULT_BACKEND: redis://redis:6379/2
+  BMA_CORS_ORIGINS: ${BMA_CORS_ORIGINS:-http://localhost:8080}
+  BMA_LOG_JSON: "true"
+  BMA_PROMETHEUS_ENABLED: "true"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: bma
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bma}
+      POSTGRES_DB: bma
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bma -d bma"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    environment:
+      <<: *backend-env
+      BMA_ROLE: api
+      BMA_SEED_ON_START: ${BMA_SEED_ON_START:-true}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "8000:8000"   # direct API access (docs at /api/docs)
+    restart: unless-stopped
+
+  worker:
+    build: ./backend
+    environment:
+      <<: *backend-env
+      BMA_ROLE: worker
+    command: ["celery", "-A", "app.workers.celery_app.celery_app", "worker", "--loglevel=INFO"]
+    depends_on:
+      backend:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  scheduler:
+    build: ./backend
+    environment:
+      <<: *backend-env
+      BMA_ROLE: scheduler
+    command: ["celery", "-A", "app.workers.celery_app.celery_app", "beat", "--loglevel=INFO"]
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: /api
+        VITE_WS_BASE_URL: /api
+    restart: unless-stopped
+
+  proxy:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./infra/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+      - frontend
+    restart: unless-stopped
+
+  # ---- optional monitoring profile ----
+  prometheus:
+    image: prom/prometheus:latest
+    profiles: ["monitoring"]
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:latest
+    profiles: ["monitoring"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafanadata:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
+  grafanadata:

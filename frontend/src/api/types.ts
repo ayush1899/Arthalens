@@ -1,0 +1,93 @@
+export interface Provenance {
+  provider_name: string;
+  mode: 'DEMO' | 'DELAYED' | 'LIVE';
+  source_url: string | null;
+  exchange_or_institution: string | null;
+  retrieved_at: string;
+  market_timestamp: string | null;
+  data_class: 'real_time' | 'delayed' | 'end_of_day';
+  delay_seconds: number;
+  licence: string;
+  quality: string;
+  validation: string;
+  last_successful_update: string | null;
+  is_stale: boolean;
+  staleness_reason: string | null;
+  raw_record_id: string | null;
+}
+
+export interface IndexDTO {
+  code: string;
+  name: string;
+  value: number;
+  change: number;
+  change_pct: number;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  prev_close: number | null;
+  advances: number | null;
+  declines: number | null;
+  market_ts: string;
+  provenance: Provenance;
+}
+
+export interface QuoteDTO {
+  symbol: string;
+  exchange: string;
+  name: string;
+  last_price: number;
+  change: number;
+  change_pct: number;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  prev_close: number | null;
+  volume: number | null;
+  week52_high: number | null;
+  week52_low: number | null;
+  market_ts: string;
+  provenance: Provenance;
+}
+
+export interface Meta {
+  product_name: string;
+  version: string;
+  environment: string;
+  data_mode: 'DEMO' | 'DELAYED' | 'LIVE';
+  is_demo: boolean;
+  currency: string;
+  timezone: string;
+  disclaimers: Record<string, string>;
+  feature_flags: Record<string, boolean>;
+  providers: Record<string, { provider: string; mode: string; healthy: boolean }>;
+  indices: { code: string; name: string }[];
+}
+
+export interface Bar {
+  bar_date: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  adj_close: number;
+  volume: number;
+}
+
+export interface NewsItem {
+  id: number;
+  headline: string;
+  neutral_summary: string;
+  publisher: string;
+  publisher_tier: number;
+  author: string | null;
+  url: string;
+  published_at: string;
+  event_category: string;
+  symbols: string[];
+  confidence: number;
+  materiality: number;
+  sentiment: number;
+  verification_status: string;
+  provenance: Provenance;
+}

@@ -1,0 +1,115 @@
+# Render.com blueprint for Bharat Market Advisor.
+# Deploy: push to a repo, then "New > Blueprint" in Render and point at this file.
+# HTTPS is provided automatically by Render for web services.
+# See docs/DEPLOYMENT.md for the full, verified checklist.
+
+databases:
+  - name: bma-postgres
+    databaseName: bma
+    user: bma
+    plan: free
+
+services:
+  - type: redis
+    name: bma-redis
+    plan: free
+    ipAllowList: []            # only internal services connect
+
+  - type: web
+    name: bma-backend
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health/ready
+    plan: starter
+    envVars:
+      - key: BMA_ENVIRONMENT
+        value: production
+      - key: BMA_DATA_MODE
+        value: DEMO            # switch to LIVE only with licensed credentials
+      - key: BMA_ROLE
+        value: api
+      - key: BMA_SEED_ON_START
+        value: "true"
+      - key: BMA_COOKIE_SECURE
+        value: "true"
+      - key: BMA_JWT_SECRET
+        generateValue: true
+      - key: BMA_FIELD_ENCRYPTION_KEY
+        sync: false           # set manually: Fernet key (see README)
+      - key: BMA_DATABASE_URL
+        fromDatabase:
+          name: bma-postgres
+          property: connectionString
+      - key: BMA_REDIS_URL
+        fromService:
+          type: redis
+          name: bma-redis
+          property: connectionString
+      - key: BMA_CELERY_BROKER_URL
+        fromService:
+          type: redis
+          name: bma-redis
+          property: connectionString
+      - key: BMA_CELERY_RESULT_BACKEND
+        fromService:
+          type: redis
+          name: bma-redis
+          property: connectionString
+      - key: BMA_CORS_ORIGINS
+        sync: false           # set to the deployed frontend URL
+
+  - type: worker
+    name: bma-worker
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerCommand: celery -A app.workers.celery_app.celery_app worker --loglevel=INFO
+    plan: starter
+    envVars:
+      - key: BMA_ROLE
+        value: worker
+      - key: BMA_DATABASE_URL
+        fromDatabase:
+          name: bma-postgres
+          property: connectionString
+      - key: BMA_CELERY_BROKER_URL
+        fromService:
+          type: redis
+          name: bma-redis
+          property: connectionString
+      - key: BMA_CELERY_RESULT_BACKEND
+        fromService:
+          type: redis
+          name: bma-redis
+          property: connectionString
+
+  - type: worker
+    name: bma-scheduler
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerCommand: celery -A app.workers.celery_app.celery_app beat --loglevel=INFO
+    plan: starter
+    envVars:
+      - key: BMA_ROLE
+        value: scheduler
+      - key: BMA_CELERY_BROKER_URL
+        fromService:
+          type: redis
+          name: bma-redis
+          property: connectionString
+
+  - type: web
+    name: bma-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: ./dist
+    envVars:
+      - key: VITE_API_BASE_URL
+        sync: false           # set to https://bma-backend.onrender.com/api
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

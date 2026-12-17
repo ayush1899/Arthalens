@@ -1,0 +1,51 @@
+# ---- Web framework ----
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+
+# ---- Data / validation ----
+pydantic==2.10.4
+pydantic-settings==2.7.1
+
+# ---- Database ----
+# SQLAlchemy 2.1.x / Alembic 1.20.x include Python 3.13/3.14 typing support and
+# also install cleanly on the 3.12 Docker image.
+SQLAlchemy==2.1.10
+alembic==1.20.1
+psycopg[binary]==3.2.3
+
+# ---- Cache / queue ----
+redis==5.2.1
+celery==5.4.0
+
+# ---- Security ----
+argon2-cffi==23.1.0
+PyJWT==2.10.1
+cryptography==44.0.0
+pyotp==2.9.0
+
+# ---- Scientific / ML ----
+numpy==2.2.1
+pandas==2.2.3
+scipy==1.14.1
+scikit-learn==1.6.0
+joblib==1.4.2
+
+# ---- Observability ----
+structlog==24.4.0
+prometheus-client==0.21.1
+sentry-sdk==2.19.2
+
+# ---- Utils ----
+httpx==0.28.1
+tenacity==9.0.0
+python-dateutil==2.9.0.post0
+email-validator==2.2.0
+
+# ---- Dev / test ----
+pytest==8.3.4
+pytest-cov==6.0.0
+pytest-asyncio==0.25.0
+ruff==0.8.4
+mypy==1.14.0
+types-python-dateutil==2.9.0.20241206
