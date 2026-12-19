@@ -10,8 +10,8 @@ from typing import Any, cast
 from app.core.disclaimers import FORECAST
 from app.core.indian import now_utc
 from app.ml import backtest
+from app.ml.ensemble import CalibratedEnsemble
 from app.ml.features import FEATURE_NAMES, build_features, make_labels
-from app.ml.logreg import SoftmaxRegression, Standardizer
 from app.models.forecast import (
     SIGNAL_ABSTAIN,
     SIGNAL_BEARISH,
@@ -26,8 +26,10 @@ HORIZONS: dict[str, dict[str, Any]] = {
     "20d": {"steps": 20, "neutral_band": 0.03, "label": "next 20 trading sessions"},
 }
 
-CONFIDENCE_THRESHOLD = 0.45
-MODEL_VERSION = "logreg-softmax-v1"
+CONFIDENCE_THRESHOLD = 0.85
+MIN_OOS_DIRECTIONAL_ACCURACY = 0.85
+MAX_ECE_UP = 0.10
+MODEL_VERSION = "xgboost-isotonic-v1"
 
 
 def _probability_definition(horizon_key: str, neutral_band: float) -> str:
@@ -36,8 +38,8 @@ def _probability_definition(horizon_key: str, neutral_band: float) -> str:
     return (
         f"Probabilities refer to the close-to-close return over the {label}. "
         f"'Up' means a return above +{pct:.2f}%, 'Down' means below -{pct:.2f}%, "
-        f"'Neutral' means within +/-{pct:.2f}%. Estimated by a calibrated logistic "
-        "model on demo data; they are probabilities, not guarantees."
+        f"'Neutral' means within +/-{pct:.2f}%. Estimated by an isotonic-calibrated "
+        "open-source XGBoost ensemble; probabilities are not guarantees."
     )
 
 
@@ -49,11 +51,8 @@ def generate_forecast(symbol: str, horizon_key: str = "1d", *, seed: int = 42) -
     neutral_band = cfg["neutral_band"]
 
     registry = get_registry()
-    from app.providers.fixtures.data import EQUITIES
-
-    base = next((e["base"] for e in EQUITIES if e["symbol"] == symbol.upper()), None)
     series = registry.historical.get_bars(symbol, end=date.today())
-    if base is None or not series:
+    if not series:
         return _abstain(symbol, horizon_key, ["instrument_unknown_or_no_data"], None)
 
     bars = [b.model_dump() for b in series.bars]
@@ -72,11 +71,10 @@ def generate_forecast(symbol: str, horizon_key: str = "1d", *, seed: int = 42) -
     train_idx = [i for i, y in enumerate(labels) if y is not None]
     X = [fm.rows[i] for i in train_idx]
     y = cast(list[int], [labels[i] for i in train_idx])
-    scaler = Standardizer().fit(X)
-    model = SoftmaxRegression(seed=seed).fit(scaler.transform(X), y)
+    model = CalibratedEnsemble(seed=seed).fit(X, y)
 
     x_last = fm.rows[-1]
-    xs_last = scaler.transform([x_last])[0]
+    xs_last = x_last
     probs = model.predict_proba_one(xs_last)  # [down, up, neutral]
     p_down, p_up, p_neutral = probs
 
@@ -86,6 +84,11 @@ def generate_forecast(symbol: str, horizon_key: str = "1d", *, seed: int = 42) -
         abstain_reasons.append("data_stale")
     if max(probs) < CONFIDENCE_THRESHOLD:
         abstain_reasons.append("low_confidence")
+    oos_model = wf.get("model", {})
+    if oos_model.get("directional_accuracy", 0) < MIN_OOS_DIRECTIONAL_ACCURACY:
+        abstain_reasons.append("oos_accuracy_below_85pct")
+    if oos_model.get("ece_up", 1.0) > MAX_ECE_UP:
+        abstain_reasons.append("calibration_error_too_high")
     if not backtest.beats_baselines(wf):
         abstain_reasons.append("does_not_beat_baselines")
     # out-of-distribution: any standardized feature far in the tail
@@ -108,6 +111,15 @@ def generate_forecast(symbol: str, horizon_key: str = "1d", *, seed: int = 42) -
     confidence = round(max(probs), 4)
     data_quality = 0.9 if not provenance.is_stale else 0.4
 
+    prob_up = round(p_up, 6)
+    prob_down = round(p_down, 6)
+    prob_neutral = round(p_neutral, 6)
+    prob_sum = prob_up + prob_down + prob_neutral
+    if prob_sum:
+        prob_up /= prob_sum
+        prob_down /= prob_sum
+        prob_neutral = 1.0 - prob_up - prob_down
+
     if abstain_reasons:
         signal = SIGNAL_ABSTAIN
     else:
@@ -124,9 +136,9 @@ def generate_forecast(symbol: str, horizon_key: str = "1d", *, seed: int = 42) -
         "abstained": bool(abstain_reasons),
         "abstain_reasons": abstain_reasons,
         "probabilities": {
-            "up": round(p_up, 4),
-            "down": round(p_down, 4),
-            "neutral": round(p_neutral, 4),
+            "up": round(prob_up, 6),
+            "down": round(prob_down, 6),
+            "neutral": round(prob_neutral, 6),
         },
         "probability_definition": _probability_definition(horizon_key, neutral_band),
         "expected_return": round(expected_move, 4),

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 GENERAL = (
-    "Bharat Market Advisor is an educational research tool. Nothing here is "
+    "ArthaLens is an educational research tool. Nothing here is "
     "investment advice or a recommendation to buy or sell any security. Markets "
     "are risky; past performance does not indicate future results."
 )

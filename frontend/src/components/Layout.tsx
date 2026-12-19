@@ -65,9 +65,15 @@ export default function Layout() {
   const drawer = (
     <Box role="navigation" aria-label="Main navigation">
       <Toolbar>
-        <Typography variant="h3" color="primary" sx={{ fontWeight: 800 }}>
-          {meta?.product_name ?? 'Bharat Market Advisor'}
-        </Typography>
+        <Box component="img" src="/arthalens-logo.svg" alt="" sx={{ width: 36, height: 36, mr: 1 }} />
+        <Box>
+          <Typography variant="h3" color="primary" sx={{ fontWeight: 800, lineHeight: 1 }}>
+            {meta?.product_name ?? 'ArthaLens'}
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            Indian markets, clearly
+          </Typography>
+        </Box>
       </Toolbar>
       <Divider />
       <List>
@@ -158,6 +164,14 @@ export default function Layout() {
           <div id="main-content">
             <Outlet />
           </div>
+          <Typography
+            component="footer"
+            variant="caption"
+            color="text.secondary"
+            sx={{ display: 'block', textAlign: 'center', mt: 4, pb: 1 }}
+          >
+            Built by Ayush Ranjan Srivastava · Jarvis Web Technologies
+          </Typography>
         </Container>
       </Box>
     </Box>

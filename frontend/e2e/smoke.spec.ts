@@ -9,19 +9,39 @@ test('login and view the DEMO-labelled overview', async ({ page }) => {
   await page.goto('/login');
   await page.getByLabel('Email').fill(DEMO_EMAIL);
   await page.getByLabel('Password', { exact: true }).fill(DEMO_PASSWORD);
+  const login = page.waitForResponse((response) =>
+    response.url().includes('/api/auth/login') && response.status() === 200,
+  );
+  const me = page.waitForResponse((response) =>
+    response.url().includes('/api/auth/me') && response.status() === 200,
+  );
+  const meta = page.waitForResponse((response) =>
+    response.url().includes('/api/meta') && response.status() === 200,
+  );
   await page.getByRole('button', { name: /sign in/i }).click();
-
+  await login;
+  await me;
+  await meta;
   await expect(page).toHaveURL(/\/$/);
-  // The global DEMO badge must be visible so data mode is never ambiguous.
-  await expect(page.getByText('DEMO DATA')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+  await expect(page.getByText(/DELAYED DATA|DEMO DATA/).first()).toBeVisible();
 });
 
 test('news page shows verification labels', async ({ page }) => {
   await page.goto('/login');
   await page.getByLabel('Email').fill(DEMO_EMAIL);
   await page.getByLabel('Password', { exact: true }).fill(DEMO_PASSWORD);
+  const login = page.waitForResponse((response) =>
+    response.url().includes('/api/auth/login') && response.status() === 200,
+  );
+  const me = page.waitForResponse((response) =>
+    response.url().includes('/api/auth/me') && response.status() === 200,
+  );
   await page.getByRole('button', { name: /sign in/i }).click();
-  await page.goto('/news');
+  await login;
+  await me;
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+  await page.getByRole('link', { name: 'News', exact: true }).click();
   await expect(page.getByRole('heading', { name: /Verified News/i })).toBeVisible();
 });

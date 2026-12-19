@@ -1,5 +1,5 @@
 [project]
-name = "bharat-market-advisor-backend"
+name = "arthalens-backend"
 version = "0.1.0"
 description = "Bharat Market Advisor - Indian financial-market intelligence platform (backend)"
 requires-python = ">=3.12"
@@ -30,6 +30,7 @@ exclude = ["alembic/", "tests/"]
 addopts = "-q --strict-markers"
 testpaths = ["tests"]
 filterwarnings = ["ignore::DeprecationWarning"]
+asyncio_default_fixture_loop_scope = "function"
 markers = [
     "integration: tests that require a database",
     "slow: slow tests (ML/backtests)",

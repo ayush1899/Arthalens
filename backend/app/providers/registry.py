@@ -35,6 +35,7 @@ from app.providers.fixtures.providers import (
     FixtureNewsProvider,
     InAppNotificationProvider,
 )
+from app.providers.open_sources import OpenHistoricalDataProvider, OpenMarketDataProvider, OpenNewsProvider
 
 log = get_logger("providers")
 
@@ -62,10 +63,19 @@ class ProviderRegistry:
                 "data_mode_live_without_credentials",
                 message="LIVE requested but no licensed adapter/credentials; using DEMO fixtures.",
             )
-        self._market = FixtureMarketDataProvider()
-        self._historical = FixtureHistoricalDataProvider()
+        use_open = settings.data_mode in {DataMode.DELAYED, DataMode.LIVE}
+        self._market = (
+            OpenMarketDataProvider()
+            if use_open and settings.open_market_enabled
+            else FixtureMarketDataProvider()
+        )
+        self._historical = (
+            OpenHistoricalDataProvider()
+            if use_open and settings.open_market_enabled
+            else FixtureHistoricalDataProvider()
+        )
         self._filings = FixtureCorporateFilingsProvider()
-        self._news = FixtureNewsProvider()
+        self._news = OpenNewsProvider() if use_open else FixtureNewsProvider()
         self._gold = FixtureGoldPriceProvider()
         self._fd = FixtureFixedDepositProvider()
         self._macro = FixtureMacroEconomicDataProvider()

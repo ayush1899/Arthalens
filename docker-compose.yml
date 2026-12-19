@@ -6,7 +6,7 @@
 x-backend-env: &backend-env
   BMA_PRODUCT_NAME: ${BMA_PRODUCT_NAME:-Bharat Market Advisor}
   BMA_ENVIRONMENT: ${BMA_ENVIRONMENT:-development}
-  BMA_DATA_MODE: ${BMA_DATA_MODE:-DEMO}
+  BMA_DATA_MODE: ${BMA_DATA_MODE:-DELAYED}
   BMA_JWT_SECRET: ${BMA_JWT_SECRET:-dev-only-change-me-please-0123456789abcdef0123456789abcdef}
   BMA_DATABASE_URL: postgresql+psycopg://bma:${POSTGRES_PASSWORD:-bma}@postgres:5432/bma
   BMA_REDIS_URL: redis://redis:6379/0

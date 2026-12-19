@@ -33,7 +33,7 @@ def get_meta(db: Session = Depends(get_db)) -> dict:
     for row in db.scalars(select(FeatureFlag)):
         flags[row.key] = row.enabled
 
-    mode = settings.data_mode.value
+    mode = settings.effective_data_mode.value
     return {
         "product_name": settings.product_name,
         "version": "0.1.0",

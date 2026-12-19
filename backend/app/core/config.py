@@ -44,12 +44,12 @@ class Settings(BaseSettings):
     )
 
     # Product
-    product_name: str = "Bharat Market Advisor"
+    product_name: str = "ArthaLens"
     environment: Environment = Environment.development
     api_prefix: str = "/api"
 
     # Data mode
-    data_mode: DataMode = DataMode.DEMO
+    data_mode: DataMode = DataMode.DELAYED
 
     # Security
     jwt_secret: str = "dev-only-change-me-please-0123456789abcdef0123456789abcdef"
@@ -91,6 +91,8 @@ class Settings(BaseSettings):
     news_api_key: str = ""
     bullion_api_base: str = ""
     bullion_api_key: str = ""
+    open_market_enabled: bool = True
+    open_market_cache_minutes: int = 5
 
     @field_validator("cors_origins", mode="before")
     @classmethod
@@ -111,6 +113,13 @@ class Settings(BaseSettings):
     def live_market_configured(self) -> bool:
         """True only when LIVE mode is requested AND credentials are present."""
         return self.data_mode == DataMode.LIVE and bool(self.nse_api_base and self.nse_api_key)
+
+    @property
+    def effective_data_mode(self) -> DataMode:
+        """Return the actual provider mode, never a configured-but-unavailable LIVE mode."""
+        if self.data_mode == DataMode.LIVE and not self.live_market_configured:
+            return DataMode.DELAYED
+        return self.data_mode
 
 
 @lru_cache

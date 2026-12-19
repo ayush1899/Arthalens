@@ -50,6 +50,6 @@ def health() -> dict:
         "status": "ok",
         "product": settings.product_name,
         "environment": settings.environment.value,
-        "data_mode": settings.data_mode.value,
+        "data_mode": settings.effective_data_mode.value,
         "time": now_utc().isoformat(),
     }

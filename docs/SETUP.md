@@ -19,7 +19,7 @@ Key variables:
 |----------|---------|---------|
 | `BMA_PRODUCT_NAME` | Configurable product name | Bharat Market Advisor |
 | `BMA_ENVIRONMENT` | development/test/staging/production | development |
-| `BMA_DATA_MODE` | DEMO/DELAYED/LIVE | DEMO |
+| `BMA_DATA_MODE` | DEMO/DELAYED/LIVE | DELAYED |
 | `BMA_DATABASE_URL` | SQLAlchemy URL | postgres in Docker, sqlite locally |
 | `BMA_REDIS_URL` | Redis URL | redis://redis:6379/0 |
 | `BMA_JWT_SECRET` | JWT signing secret | dev placeholder (change outside dev) |
@@ -65,8 +65,12 @@ curl http://localhost:8000/api/health/ready
 curl http://localhost:8000/api/meta        # shows data_mode=DEMO
 ```
 
-The `/api/meta` response and the `X-Data-Mode` header on every response confirm
-the active data mode.
+DELAYED mode queries Yahoo Finance's chart endpoint for NSE/BSE quotes and
+historical bars and Google News RSS for attributed headlines. These are free
+personal-use/public feeds, not licensed exchange market-data APIs. Data from a
+failed or unsupported feed falls back to visibly labelled DEMO data. The
+`/api/meta` response, per-datum provenance and `X-Data-Mode` header show the
+active mode.
 
 ## Troubleshooting
 

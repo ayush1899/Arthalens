@@ -39,8 +39,18 @@ async def lifespan(app: FastAPI):
         "app_startup",
         product=settings.product_name,
         environment=settings.environment.value,
-        data_mode=settings.data_mode.value,
+        data_mode=settings.effective_data_mode.value,
     )
+    if settings.effective_data_mode.value != "DEMO":
+        try:
+            from app.core.database import SessionLocal
+            from app.services import news_service
+
+            with SessionLocal() as db:
+                written = news_service.ingest_from_provider(db, limit=60)
+            log.info("live_news_ingest_complete", written=written)
+        except Exception as exc:
+            log.warning("live_news_ingest_failed", error=str(exc))
     yield
     log.info("app_shutdown")
 
@@ -51,7 +61,7 @@ def create_app() -> FastAPI:
         version="0.1.0",
         description=(
             "Indian financial-market intelligence API. "
-            f"Data mode: {settings.data_mode.value}. "
+            f"Data mode: {settings.effective_data_mode.value}. "
             "In DEMO mode all data is sample/fixture data and is never real-time."
         ),
         lifespan=lifespan,
@@ -91,7 +101,7 @@ def create_app() -> FastAPI:
         LATENCY.labels(request.method, path_tmpl).observe(elapsed)
 
         response.headers["X-Request-ID"] = request_id
-        response.headers["X-Data-Mode"] = settings.data_mode.value
+        response.headers["X-Data-Mode"] = settings.effective_data_mode.value
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"

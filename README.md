@@ -1,13 +1,19 @@
-# Bharat Market Advisor
+# ArthaLens
+
+**Indian market intelligence. See the market clearly.**
+
+Built by **Ayush Ranjan Srivastava** under **Jarvis Web Technologies**.
 
 An educational Indian financial-market intelligence platform: NSE/BSE equities,
 indices, gold, fixed deposits, RBI/macro indicators, verified news, portfolios,
 watchlists, alerts, paper trading and **explainable, probabilistic** forecasting.
 
 > **This is research and education software, not investment advice.** It never
-> promises returns and never presents forecasts as certainties. It ships in
-> **DEMO mode**: all prices, news and rates are deterministic sample fixtures,
-> clearly labelled, and are **never** presented as live market data.
+> promises returns and never presents forecasts as certainties. The default local
+> and Docker configuration uses **DELAYED** public market/news sources when they
+> respond. Individual sources that are unavailable or unsupported fall back to
+> clearly labelled **DEMO** fixtures; no data is represented as exchange-licensed
+> real-time data.
 
 The product name is configurable via `BMA_PRODUCT_NAME`.
 
@@ -176,12 +182,14 @@ See [docs/SECURITY.md](docs/SECURITY.md) and [docs/DATA_LICENSING.md](docs/DATA_
 | Mode      | Meaning                                              | Badge            |
 |-----------|------------------------------------------------------|------------------|
 | `DEMO`    | Deterministic fixtures. Not real, not live.          | `DEMO DATA`      |
-| `DELAYED` | Legally permitted delayed/EOD feed.                  | `DELAYED DATA`   |
+| `DELAYED` | Yahoo Finance chart data and Google News RSS for personal, non-commercial use; timestamps and source attribution are shown. | `DELAYED DATA` |
 | `LIVE`    | Licensed real-time feed (requires vendor credentials).| `LIVE DATA`     |
 
-The mode is set by `BMA_DATA_MODE`. LIVE requires licensed credentials; without
-them the app stays in DEMO and says so on every screen and in every API response
-(`X-Data-Mode` header + per-datum provenance). See
+The mode is set by `BMA_DATA_MODE`. DELAYED mode uses public feeds; fallback data
+is labelled DEMO in per-datum provenance. Yahoo's chart endpoint is unofficial
+and its data licence is unknown; Google's RSS terms restrict use to personal,
+non-commercial feed readers. LIVE still requires a licensed adapter (none ships),
+otherwise the app stays in DEMO. See
 [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
 
 ---

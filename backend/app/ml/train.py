@@ -17,8 +17,8 @@ from datetime import date
 from pathlib import Path
 
 from app.ml import backtest
+from app.ml.ensemble import CalibratedEnsemble
 from app.ml.features import build_features, make_labels
-from app.ml.logreg import SoftmaxRegression, Standardizer
 from app.providers.registry import get_registry
 from app.services.forecast_service import HORIZONS, MODEL_VERSION
 
@@ -39,9 +39,8 @@ def train_symbol(symbol: str) -> dict:
 
         labels = make_labels(fm.closes, cfg["steps"], cfg["neutral_band"])
         idx = [i for i, y in enumerate(labels) if y is not None]
-        scaler = Standardizer().fit([fm.rows[i] for i in idx])
-        model = SoftmaxRegression().fit(
-            scaler.transform([fm.rows[i] for i in idx]),
+        CalibratedEnsemble(seed=42).fit(
+            [fm.rows[i] for i in idx],
             [labels[i] for i in idx],  # type: ignore[misc]
         )
 
@@ -49,9 +48,7 @@ def train_symbol(symbol: str) -> dict:
             "symbol": symbol.upper(),
             "horizon": key,
             "feature_names": fm.feature_names,
-            "coefficients": model.W,
-            "scaler_mean": scaler.mean,
-            "scaler_std": scaler.std,
+            "algorithm": "calibrated-xgboost-isotonic",
             "out_of_sample": wf.get("model") if wf.get("status") == "ok" else None,
             "baselines": wf.get("baselines") if wf.get("status") == "ok" else None,
             "beats_baselines": beats,

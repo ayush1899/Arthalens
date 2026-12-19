@@ -228,7 +228,7 @@ def begin_mfa_setup(db: Session, user: User) -> tuple[str, str]:
     secret = pyotp.random_base32()
     user.mfa_secret_enc = encrypt_field(secret)
     db.flush()
-    uri = pyotp.totp.TOTP(secret).provisioning_uri(name=user.email, issuer_name="Bharat Market Advisor")
+    uri = pyotp.totp.TOTP(secret).provisioning_uri(name=user.email, issuer_name="ArthaLens")
     return secret, uri
 
 

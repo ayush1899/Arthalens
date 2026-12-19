@@ -32,11 +32,17 @@ export default function Login() {
     <Box sx={{ display: 'grid', placeItems: 'center', minHeight: '100vh', p: 2 }}>
       <Card sx={{ maxWidth: 420, width: '100%' }}>
         <CardContent>
-          <Typography variant="h1" color="primary" sx={{ fontSize: '1.6rem', mb: 0.5 }}>
-            Bharat Market Advisor
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 0.5 }}>
+            <Box component="img" src="/arthalens-logo.svg" alt="" sx={{ width: 48, height: 48 }} />
+            <Typography variant="h1" color="primary" sx={{ fontSize: '1.6rem' }}>
+              ArthaLens
+            </Typography>
+          </Box>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+            Indian market intelligence · See the market clearly
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Educational Indian market intelligence · demo mode
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
+            By Ayush Ranjan Srivastava · Jarvis Web Technologies
           </Typography>
 
           {login.isError && <Alert severity="error" sx={{ mb: 2 }}>{apiErrorMessage(login.error)}</Alert>}
