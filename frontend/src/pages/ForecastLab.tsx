@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import {
   Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Card, CardContent, Chip,
-  Grid, LinearProgress, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField,
+  Grid, LinearProgress, MenuItem, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField,
   ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import RefreshIcon from '@mui/icons-material/Refresh';
 import PageHeader from '@/components/PageHeader';
 import ProvenanceChip from '@/components/ProvenanceChip';
-import { useForecast } from '@/api/queries';
+import { useDailyMarketReport, useForecast } from '@/api/queries';
 import { formatIST } from '@/lib/format';
 
 const SIGNAL_LABEL: Record<string, { text: string; color: 'success' | 'error' | 'default' | 'warning' }> = {
@@ -22,6 +23,14 @@ export default function ForecastLab() {
   const [input, setInput] = useState('RELIANCE');
   const [horizon, setHorizon] = useState('1d');
   const { data, isLoading, isError } = useForecast(symbol, horizon);
+  const report = useDailyMarketReport();
+  const [assetFilter, setAssetFilter] = useState('all');
+  const [search, setSearch] = useState('');
+  const filteredItems = (report.data?.items ?? []).filter((item) => {
+    const matchesAsset = assetFilter === 'all' || item.asset_class === assetFilter;
+    const matchesSearch = `${item.symbol} ${item.name} ${item.sector}`.toLowerCase().includes(search.toLowerCase());
+    return matchesAsset && matchesSearch;
+  });
 
   const sig = data ? SIGNAL_LABEL[data.signal] ?? SIGNAL_LABEL.neutral : null;
   const probs = data?.probabilities;
@@ -30,9 +39,168 @@ export default function ForecastLab() {
     <Box>
       <PageHeader
         title="Forecast Lab"
-        subtitle="Probabilistic, explainable research signals — never guaranteed outcomes or buy/sell instructions."
+        subtitle="A daily, evidence-led view of India's tracked markets. Scenarios are not investment instructions."
       />
 
+      <Card variant="outlined" sx={{ mb: 3, overflow: 'visible' }}>
+        <CardContent>
+          <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" spacing={2} sx={{ mb: 2 }}>
+            <Box>
+              <Typography variant="h4">Next-session market outlook</Typography>
+              <Typography color="text.secondary">
+                {report.data
+                  ? `Report for ${report.data.report_date} · generated ${formatIST(report.data.generated_at)}`
+                  : 'Cross-asset opening-gap scenarios for the next Indian market session'}
+              </Typography>
+            </Box>
+            <Button
+              startIcon={<RefreshIcon />}
+              onClick={() => report.refetch()}
+              disabled={report.isFetching}
+              variant="outlined"
+            >
+              Refresh report
+            </Button>
+          </Stack>
+
+          {report.isLoading && <LinearProgress sx={{ mb: 2 }} />}
+          {report.isError && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              The daily market report could not be loaded. Please retry; no substitute forecast was generated.
+            </Alert>
+          )}
+
+          {report.data && (
+            <>
+              <Grid container spacing={1.5} sx={{ mb: 2 }}>
+                <Grid item xs={6} md={3}>
+                  <SummaryCard label="Tracked assets" value={report.data.coverage.supported_assets} />
+                </Grid>
+                <Grid item xs={6} md={3}>
+                  <SummaryCard label="Positive open scenarios" value={report.data.breadth.positive} tone="success" />
+                </Grid>
+                <Grid item xs={6} md={3}>
+                  <SummaryCard label="Negative open scenarios" value={report.data.breadth.negative} tone="error" />
+                </Grid>
+                <Grid item xs={6} md={3}>
+                  <SummaryCard label="Abstaining / flat" value={report.data.breadth.abstained_or_flat} />
+                </Grid>
+              </Grid>
+
+              <Alert severity="info" sx={{ mb: 2 }}>
+                {report.data.coverage.universe_note} Confidence (0–10) is a calibrated class probability, not a
+                forecast success rate. Outcomes are uncertain; abstentions are intentional.
+              </Alert>
+
+              <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ mb: 2 }}>
+                <TextField
+                  size="small"
+                  label="Search asset"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  sx={{ minWidth: { md: 250 } }}
+                />
+                <TextField
+                  select
+                  size="small"
+                  label="Asset class"
+                  value={assetFilter}
+                  onChange={(event) => setAssetFilter(event.target.value)}
+                  sx={{ minWidth: 180 }}
+                >
+                  <MenuItem value="all">All tracked assets</MenuItem>
+                  <MenuItem value="equity">Equities</MenuItem>
+                  <MenuItem value="index">Indices</MenuItem>
+                  <MenuItem value="metal">Gold & silver proxies</MenuItem>
+                </TextField>
+                <Box sx={{ flex: 1 }} />
+                <Typography variant="caption" color="text.secondary" alignSelf="center">
+                  Data mode: {report.data.data_mode} · USD metals are futures proxies, not MCX/retail quotes.
+                </Typography>
+              </Stack>
+
+              <Table size="small">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Asset</TableCell>
+                    <TableCell>Opening-gap view</TableCell>
+                    <TableCell align="right">Confidence / 10</TableCell>
+                    <TableCell align="right">Latest close</TableCell>
+                    <TableCell>Data source</TableCell>
+                    <TableCell />
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {filteredItems.map((item) => (
+                    <TableRow key={`${item.asset_class}-${item.symbol}`} hover>
+                      <TableCell>
+                        <Typography fontWeight={700}>{item.symbol}</Typography>
+                        <Typography variant="caption" color="text.secondary">{item.name}</Typography>
+                      </TableCell>
+                      <TableCell>
+                        {item.abstained || !item.opening_outlook ? (
+                          <Stack>
+                            <Chip size="small" color="warning" label="Abstain — insufficient evidence" sx={{ width: 'fit-content' }} />
+                            {item.abstain_reasons.length > 0 && (
+                              <Typography variant="caption" color="text.secondary">
+                                {item.abstain_reasons.map((reason) => reason.replace(/_/g, ' ')).join(', ')}
+                              </Typography>
+                            )}
+                          </Stack>
+                        ) : (
+                          <Stack>
+                            <Chip
+                              size="small"
+                              color={item.opening_outlook.direction === 'positive' ? 'success' : item.opening_outlook.direction === 'negative' ? 'error' : 'default'}
+                              label={`${item.opening_outlook.direction} open`}
+                              sx={{ width: 'fit-content' }}
+                            />
+                            {item.opening_outlook.probabilities && (
+                              <Typography variant="caption" color="text.secondary">
+                                +{(item.opening_outlook.probabilities.positive * 100).toFixed(0)}% · −{(item.opening_outlook.probabilities.negative * 100).toFixed(0)}% · flat {(item.opening_outlook.probabilities.flat * 100).toFixed(0)}%
+                              </Typography>
+                            )}
+                          </Stack>
+                        )}
+                      </TableCell>
+                      <TableCell align="right">
+                        {item.opening_outlook?.confidence_score != null ? `${item.opening_outlook.confidence_score.toFixed(1)} / 10` : '—'}
+                      </TableCell>
+                      <TableCell align="right">
+                        {item.price == null ? '—' : `${item.price.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${item.price_unit}`}
+                        <Typography display="block" variant="caption" color="text.secondary">
+                          {item.latest_bar_date ?? 'No price'}
+                        </Typography>
+                      </TableCell>
+                      <TableCell>
+                        {item.provenance && <ProvenanceChip provenance={item.provenance ?? undefined} />}
+                        {item.provenance?.provider_name && (
+                          <Typography display="block" variant="caption" color="text.secondary">
+                            {item.provenance.provider_name}
+                          </Typography>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <Button size="small" onClick={() => { setInput(item.symbol); setSymbol(item.symbol); }}>
+                          Inspect
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                  {filteredItems.length === 0 && (
+                    <TableRow><TableCell colSpan={6}>No assets match these filters.</TableCell></TableRow>
+                  )}
+                </TableBody>
+              </Table>
+              <Typography display="block" variant="caption" color="text.secondary" sx={{ mt: 1 }}>
+                {report.data.disclaimer}
+              </Typography>
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      <Typography variant="h4" sx={{ mb: 1 }}>Single-asset research</Typography>
       <Stack direction="row" spacing={2} sx={{ mb: 2 }}>
         <TextField size="small" label="Symbol" value={input} onChange={(e) => setInput(e.target.value.toUpperCase())} />
         <Button variant="contained" onClick={() => setSymbol(input)}>Run</Button>
@@ -93,9 +261,24 @@ export default function ForecastLab() {
 
                 <Box sx={{ mt: 2 }}>
                   <Chip size="small" variant="outlined" label={`model ${data.model_version}`} sx={{ mr: 1 }} />
-                  <Chip size="small" variant="outlined" label={`confidence ${((data.model_confidence ?? 0) * 100).toFixed(0)}%`} sx={{ mr: 1 }} />
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    label={data.confidence_score == null ? 'confidence unavailable' : `confidence ${data.confidence_score.toFixed(1)} / 10`}
+                    sx={{ mr: 1 }}
+                  />
                   <ProvenanceChip provenance={data.provenance} />
                 </Box>
+                <Typography variant="caption" display="block" color="text.secondary" sx={{ mt: 1 }}>
+                  Score is the top calibrated class probability × 10; it is not the historical probability of being correct.
+                </Typography>
+                {data.opening_outlook && (
+                  <Alert severity={data.opening_outlook.abstained ? 'warning' : 'info'} sx={{ mt: 1 }}>
+                    Next-session opening gap: {data.opening_outlook.abstained
+                      ? 'model abstained'
+                      : `${data.opening_outlook.direction} · confidence ${data.opening_outlook.confidence_score?.toFixed(1) ?? '—'} / 10`}
+                  </Alert>
+                )}
                 <Typography variant="caption" display="block" sx={{ mt: 1 }}>
                   Generated {formatIST(data.created_at)} · expires {formatIST(data.expires_at)}
                 </Typography>
@@ -153,6 +336,18 @@ export default function ForecastLab() {
         </Grid>
       )}
     </Box>
+  );
+}
+
+function SummaryCard({ label, value, tone = 'default' }: { label: string; value: number; tone?: 'default' | 'success' | 'error' }) {
+  const color = tone === 'success' ? 'success.main' : tone === 'error' ? 'error.main' : 'text.primary';
+  return (
+    <Card variant="outlined">
+      <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
+        <Typography variant="h4" color={color}>{value}</Typography>
+        <Typography variant="caption" color="text.secondary">{label}</Typography>
+      </CardContent>
+    </Card>
   );
 }
 

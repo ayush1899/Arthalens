@@ -5,7 +5,7 @@ from __future__ import annotations
 import email.utils
 import time
 import xml.etree.ElementTree as ET
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from datetime import time as clock_time
 from html import unescape
 
@@ -41,20 +41,22 @@ YAHOO_CHART = "https://query1.finance.yahoo.com/v8/finance/chart"
 
 
 def _delayed_provenance(provider: str, source_url: str, market_ts: datetime, raw_id: str) -> Provenance:
+    stale = (now_utc() - market_ts).total_seconds() > timedelta(days=5).total_seconds()
     return Provenance(
         provider_name=provider,
         mode=ProviderMode.DELAYED,
         source_url=source_url,
-        exchange_or_institution="NSE/BSE",
+        exchange_or_institution="Yahoo Finance; underlying exchange feed unverified",
         retrieved_at=now_utc(),
         market_timestamp=market_ts,
         data_class=DataClass.DELAYED,
-        delay_seconds=900,
-        licence=LicenceClass.PUBLIC_DOMAIN,
+        delay_seconds=0,
+        licence=LicenceClass.UNKNOWN,
         quality=DataQuality.OK,
         validation=ValidationResult.PASSED,
         last_successful_update=now_utc(),
-        is_stale=False,
+        is_stale=stale,
+        staleness_reason="Market timestamp is more than five days old." if stale else None,
         raw_record_id=raw_id,
     )
 
@@ -97,6 +99,8 @@ class OpenMarketDataProvider(MarketDataProvider):
             "BANKNIFTY": "^NSEBANK",
             "NIFTYIT": "^CNXIT",
             "NIFTYMIDCAP": "^CNXMID",
+            "GOLD": "GC=F",
+            "SILVER": "SI=F",
         }
         if symbol in indices:
             return indices[symbol]
@@ -142,17 +146,18 @@ class OpenMarketDataProvider(MarketDataProvider):
         return output
 
     def get_quote(self, symbol: str, exchange: str = "NSE") -> QuoteDTO | None:
-        chart_symbol = self._symbol(symbol, exchange)
+        asset_exchange = "COMEX" if symbol.upper() in {"GOLD", "SILVER"} else exchange.upper()
+        chart_symbol = self._symbol(symbol, asset_exchange)
         chart = self._chart(chart_symbol)
         if not chart:
-            return self._fixture.get_quote(symbol, exchange)
+            return self._fixture.get_quote(symbol, asset_exchange)
         meta = chart["meta"]
         ts = datetime.fromtimestamp(meta.get("regularMarketTime") or now_utc().timestamp(), tz=UTC)
         price = float(meta.get("regularMarketPrice") or 0)
         previous = float(meta.get("chartPreviousClose") or price)
         return QuoteDTO(
             symbol=symbol.upper(),
-            exchange=exchange.upper(),
+            exchange=asset_exchange,
             name=meta.get("longName") or meta.get("shortName") or symbol.upper(),
             last_price=price,
             change=price - previous,
@@ -244,10 +249,11 @@ class OpenHistoricalDataProvider(HistoricalDataProvider):
         start: date | None = None,
         end: date | None = None,
     ) -> BarSeriesDTO | None:
-        chart_symbol = self._market._symbol(symbol, exchange)
+        asset_exchange = "COMEX" if symbol.upper() in {"GOLD", "SILVER"} else exchange
+        chart_symbol = self._market._symbol(symbol, asset_exchange)
         chart = self._market._chart(chart_symbol, "10y")
         if not chart:
-            return self._fixture.get_bars(symbol, exchange=exchange, interval=interval, start=start, end=end)
+            return self._fixture.get_bars(symbol, exchange=asset_exchange, interval=interval, start=start, end=end)
         timestamps = chart.get("timestamp") or []
         quote = chart.get("indicators", {}).get("quote", [{}])[0]
         adj = chart.get("indicators", {}).get("adjclose", [{}])[0].get("adjclose")
@@ -278,11 +284,11 @@ class OpenHistoricalDataProvider(HistoricalDataProvider):
             except (IndexError, TypeError, ValueError):
                 continue
         if not bars:
-            return self._fixture.get_bars(symbol, exchange=exchange, interval=interval, start=start, end=end)
+            return self._fixture.get_bars(symbol, exchange=asset_exchange, interval=interval, start=start, end=end)
         market_ts = datetime.combine(bars[-1].bar_date, clock_time(15, 30), tzinfo=IST)
         return BarSeriesDTO(
             symbol=symbol.upper(),
-            exchange=exchange,
+            exchange=asset_exchange,
             interval=interval,
             bars=bars,
             provenance=_delayed_provenance(

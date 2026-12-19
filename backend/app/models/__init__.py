@@ -10,6 +10,7 @@ from app.models.company import (
 from app.models.fd import FDProduct, FDRateHistory
 from app.models.forecast import (
     BacktestRun,
+    DailyMarketReportSnapshot,
     Forecast,
     ForecastOutcome,
     ModelDefinition,
@@ -64,6 +65,7 @@ __all__ = [
     "CompanyProfile",
     "CorporateAction",
     "CorporateFiling",
+    "DailyMarketReportSnapshot",
     "DataCorrection",
     "DataQualityEvent",
     "EvidenceLink",

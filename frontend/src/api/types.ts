@@ -91,3 +91,51 @@ export interface NewsItem {
   verification_status: string;
   provenance: Provenance;
 }
+
+export interface OpeningOutlook {
+  direction: 'positive' | 'negative' | 'flat' | 'abstain';
+  probabilities: { positive: number; negative: number; flat: number } | null;
+  confidence_score: number | null;
+  confidence_probability_pct: number | null;
+  abstained: boolean;
+  abstain_reasons?: string[];
+  out_of_sample_performance: {
+    directional_accuracy: number;
+    log_loss: number;
+    brier: number;
+    ece_up: number;
+  };
+  label: string;
+}
+
+export interface DailyReportItem {
+  symbol: string;
+  name: string;
+  asset_class: 'equity' | 'index' | 'metal';
+  sector: string;
+  price: number | null;
+  price_unit: string;
+  latest_bar_date: string | null;
+  opening_outlook: OpeningOutlook | null;
+  abstained: boolean;
+  abstain_reasons: string[];
+  provenance: Provenance | null;
+}
+
+export interface DailyMarketReport {
+  report_date: string;
+  generated_at: string;
+  data_mode: string;
+  coverage: {
+    supported_assets: number;
+    covered_equities: number;
+    covered_indices: number;
+    covered_metals: number;
+    usable_opening_outlooks: number;
+    abstained: number;
+    universe_note: string;
+  };
+  breadth: { positive: number; negative: number; abstained_or_flat: number };
+  items: DailyReportItem[];
+  disclaimer: string;
+}

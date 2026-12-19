@@ -10,6 +10,8 @@ from __future__ import annotations
 import math
 import random
 
+import numpy as np
+
 CLASSES = [0, 1, 2]  # down, up, neutral
 
 
@@ -59,26 +61,26 @@ class SoftmaxRegression:
 
     def fit(self, X: list[list[float]], y: list[int]) -> SoftmaxRegression:
         rng = random.Random(self.seed)
-        n = len(X)
-        d = len(X[0])
+        values = np.asarray(X, dtype=np.float64)
+        targets = np.asarray(y, dtype=np.int64)
+        n, d = values.shape
         self.n_features = d
-        k = len(CLASSES)
-        self.W = [[rng.uniform(-0.01, 0.01) for _ in range(d + 1)] for _ in range(k)]
-
+        design = np.column_stack((values, np.ones(n, dtype=np.float64)))
+        weights = np.asarray(
+            [[rng.uniform(-0.01, 0.01) for _ in range(d + 1)] for _ in CLASSES],
+            dtype=np.float64,
+        )
+        sample_indices = np.arange(n)
         for _ in range(self.epochs):
-            grads = [[0.0] * (d + 1) for _ in range(k)]
-            for i in range(n):
-                xb = [*X[i], 1.0]
-                logits = [sum(self.W[c][j] * xb[j] for j in range(d + 1)) for c in range(k)]
-                probs = _softmax(logits)
-                for c in range(k):
-                    err = probs[c] - (1.0 if y[i] == c else 0.0)
-                    for j in range(d + 1):
-                        grads[c][j] += err * xb[j]
-            for c in range(k):
-                for j in range(d + 1):
-                    reg = self.l2 * self.W[c][j] if j < d else 0.0
-                    self.W[c][j] -= self.lr * (grads[c][j] / n + reg)
+            logits = design @ weights.T
+            logits -= logits.max(axis=1, keepdims=True)
+            probabilities = np.exp(logits)
+            probabilities /= probabilities.sum(axis=1, keepdims=True)
+            probabilities[sample_indices, targets] -= 1.0
+            gradients = probabilities.T @ design / n
+            gradients[:, :d] += self.l2 * weights[:, :d]
+            weights -= self.lr * gradients
+        self.W = weights.tolist()
         return self
 
     def predict_proba_one(self, x: list[float]) -> list[float]:

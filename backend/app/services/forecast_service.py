@@ -9,9 +9,10 @@ from typing import Any, cast
 
 from app.core.disclaimers import FORECAST
 from app.core.indian import now_utc
+from app.core.provenance import ProviderMode
 from app.ml import backtest
 from app.ml.ensemble import CalibratedEnsemble
-from app.ml.features import FEATURE_NAMES, build_features, make_labels
+from app.ml.features import FEATURE_NAMES, build_features, make_labels, make_open_gap_labels
 from app.models.forecast import (
     SIGNAL_ABSTAIN,
     SIGNAL_BEARISH,
@@ -29,7 +30,7 @@ HORIZONS: dict[str, dict[str, Any]] = {
 CONFIDENCE_THRESHOLD = 0.85
 MIN_OOS_DIRECTIONAL_ACCURACY = 0.85
 MAX_ECE_UP = 0.10
-MODEL_VERSION = "xgboost-isotonic-v1"
+MODEL_VERSION = "xgboost-time-series-calibrated-v2"
 
 
 def _probability_definition(horizon_key: str, neutral_band: float) -> str:
@@ -82,8 +83,12 @@ def generate_forecast(symbol: str, horizon_key: str = "1d", *, seed: int = 42) -
     abstain_reasons: list[str] = []
     if provenance.is_stale:
         abstain_reasons.append("data_stale")
+    if provenance.mode == ProviderMode.DEMO:
+        abstain_reasons.append("demo_data")
     if max(probs) < CONFIDENCE_THRESHOLD:
         abstain_reasons.append("low_confidence")
+    if not model.is_calibrated:
+        abstain_reasons.append("calibration_unavailable")
     oos_model = wf.get("model", {})
     if oos_model.get("directional_accuracy", 0) < MIN_OOS_DIRECTIONAL_ACCURACY:
         abstain_reasons.append("oos_accuracy_below_85pct")
@@ -110,6 +115,68 @@ def generate_forecast(symbol: str, horizon_key: str = "1d", *, seed: int = 42) -
 
     confidence = round(max(probs), 4)
     data_quality = 0.9 if not provenance.is_stale else 0.4
+    confidence_score = round(confidence * 10, 1) if model.is_calibrated else None
+
+    aligned_bars = bars[-len(fm.rows) :]
+    gap_labels = make_open_gap_labels(
+        [float(bar["open"]) for bar in aligned_bars],
+        fm.closes,
+    )
+    gap_wf = backtest.walk_forward(
+        fm,
+        horizon=1,
+        neutral_band=0.001,
+        seed=seed,
+        label_values=gap_labels,
+    )
+    gap_train_idx = [i for i, label in enumerate(gap_labels) if label is not None]
+    gap_opening_outlook: dict[str, Any] | None = None
+    gap_classes = {gap_labels[i] for i in gap_train_idx}
+    if gap_wf.get("status") == "ok" and len(gap_train_idx) >= 60 and len(gap_classes) >= 2:
+        gap_model = CalibratedEnsemble(seed=seed).fit(
+            [fm.rows[i] for i in gap_train_idx],
+            cast(list[int], [gap_labels[i] for i in gap_train_idx]),
+        )
+        gap_probs = gap_model.predict_proba_one(fm.rows[-1])
+        gap_confidence = max(gap_probs)
+        gap_abstain_reasons: list[str] = []
+        if provenance.is_stale:
+            gap_abstain_reasons.append("data_stale")
+        if provenance.mode == ProviderMode.DEMO:
+            gap_abstain_reasons.append("demo_data")
+        if not gap_model.is_calibrated:
+            gap_abstain_reasons.append("calibration_unavailable")
+        if gap_confidence < CONFIDENCE_THRESHOLD:
+            gap_abstain_reasons.append("low_confidence")
+        if gap_wf["model"].get("directional_accuracy", 0) < MIN_OOS_DIRECTIONAL_ACCURACY:
+            gap_abstain_reasons.append("oos_accuracy_below_85pct")
+        if not backtest.beats_baselines(gap_wf):
+            gap_abstain_reasons.append("does_not_beat_baselines")
+        gap_opening_outlook = {
+            "direction": ("negative", "positive", "flat")[gap_probs.index(gap_confidence)],
+            "probabilities": {
+                "negative": round(gap_probs[0], 6),
+                "positive": round(gap_probs[1], 6),
+                "flat": round(gap_probs[2], 6),
+            },
+            "confidence_score": round(gap_confidence * 10, 1) if gap_model.is_calibrated else None,
+            "confidence_probability_pct": round(gap_confidence * 100, 1) if gap_model.is_calibrated else None,
+            "abstained": bool(gap_abstain_reasons),
+            "abstain_reasons": gap_abstain_reasons,
+            "out_of_sample_performance": gap_wf["model"],
+            "label": "Next session opening gap vs previous close",
+        }
+    elif gap_wf.get("status") == "ok":
+        gap_opening_outlook = {
+            "direction": "abstain",
+            "probabilities": None,
+            "confidence_score": None,
+            "confidence_probability_pct": None,
+            "abstained": True,
+            "abstain_reason": "insufficient_opening_gap_class_history",
+            "out_of_sample_performance": gap_wf.get("model"),
+            "label": "Next session opening gap vs previous close",
+        }
 
     prob_up = round(p_up, 6)
     prob_down = round(p_down, 6)
@@ -147,6 +214,11 @@ def generate_forecast(symbol: str, horizon_key: str = "1d", *, seed: int = 42) -
         "downside_risk": downside_risk,
         "scenarios": scenarios,
         "model_confidence": confidence,
+        "confidence_score": confidence_score,
+        "confidence_scale": "0-10; top calibrated class probability multiplied by 10, not a success rate",
+        "latest_close": fm.closes[-1],
+        "latest_bar_date": series.bars[-1].bar_date.isoformat(),
+        "opening_outlook": gap_opening_outlook,
         "data_quality_score": data_quality,
         "model_version": MODEL_VERSION,
         "created_at": now_utc().isoformat(),
@@ -165,7 +237,7 @@ def generate_forecast(symbol: str, horizon_key: str = "1d", *, seed: int = 42) -
 
 
 def _build_explanation(model, x_last, xs_last, wf, horizon_key, provenance) -> dict:
-    # linear attribution for the 'up' class (NOT causal)
+    # TreeSHAP attribution for the 'up' class (not calibrated-probability or causal)
     contrib = model.feature_contributions(xs_last)[1]
     paired = sorted(zip(FEATURE_NAMES, contrib, strict=True), key=lambda kv: kv[1], reverse=True)
     positives = [{"feature": f, "contribution": round(c, 4)} for f, c in paired if c > 0][:4]
@@ -181,8 +253,10 @@ def _build_explanation(model, x_last, xs_last, wf, horizon_key, provenance) -> d
         "baseline_comparison": wf.get("baselines"),
         "calibration_curve": wf.get("reliability_curve"),
         "confidence_limitations": (
-            "Feature attributions are linear and show association, not causation. "
-            "Metrics are out-of-sample on demo data and may not hold on live data."
+            "TreeSHAP attributions decompose raw model margins, not calibrated probabilities, "
+            "and do not imply causation. "
+            "Confidence is the top calibrated class probability, not a forecast success rate. "
+            "Performance metrics are historical out-of-sample results and may not hold in future regimes."
         ),
         "data_source_timestamps": {
             "market_timestamp": provenance.market_timestamp.isoformat() if provenance.market_timestamp else None,
@@ -193,7 +267,7 @@ def _build_explanation(model, x_last, xs_last, wf, horizon_key, provenance) -> d
             "Live corporate-action adjustments",
             "Verified intraday news flow",
         ],
-        "ai_usage": "Forecast generated by a statistical model (multinomial logistic regression).",
+        "ai_usage": "Forecast uses an isotonic-calibrated XGBoost ensemble with walk-forward model comparisons.",
     }
 
 

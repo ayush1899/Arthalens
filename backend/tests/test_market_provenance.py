@@ -1,4 +1,5 @@
 from app.core.provenance import ProviderMode
+from app.providers.open_sources import OpenMarketDataProvider
 from app.providers.registry import get_registry
 
 
@@ -50,3 +51,9 @@ def test_deterministic_fixture_quotes():
     a = reg.market.get_quote("TCS").last_price
     b = reg.market.get_quote("TCS").last_price
     assert a == b  # reproducible
+
+
+def test_precious_metal_proxies_map_to_comex_futures_symbols():
+    provider = OpenMarketDataProvider()
+    assert provider._symbol("GOLD") == "GC=F"
+    assert provider._symbol("SILVER") == "SI=F"

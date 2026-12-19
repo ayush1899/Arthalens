@@ -5,11 +5,12 @@ invalidation conditions so nothing is ever presented as a guaranteed outcome."""
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     JSON,
     Boolean,
+    Date,
     Float,
     ForeignKey,
     Index,
@@ -98,6 +99,19 @@ class Forecast(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
     provenance: Mapped[dict] = mapped_column(JSON, nullable=False)
+
+
+class DailyMarketReportSnapshot(Base):
+    __tablename__ = "daily_market_report_snapshots"
+    __table_args__ = (
+        UniqueConstraint("report_date", "data_mode", name="uq_daily_market_report_date_mode"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    report_date: Mapped[date] = mapped_column(Date, nullable=False)
+    data_mode: Mapped[str] = mapped_column(String(16), nullable=False)
+    generated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False)
 
 
 class ForecastOutcome(Base):

@@ -103,3 +103,26 @@ def make_labels(closes: list[float], horizon: int, neutral_band: float) -> list[
         else:
             labels.append(0)
     return labels
+
+
+def make_open_gap_labels(opens: list[float], closes: list[float], neutral_band: float = 0.001) -> list[int | None]:
+    """Classify the next session's opening gap against today's close.
+
+    Both inputs must align with the feature rows. The final row is unlabeled
+    because its next-session open is not yet known.
+    """
+    if len(opens) != len(closes):
+        raise ValueError("open and close series must have the same length")
+    labels: list[int | None] = []
+    for index, close in enumerate(closes):
+        if index + 1 >= len(opens) or close <= 0:
+            labels.append(None)
+            continue
+        gap = opens[index + 1] / close - 1.0
+        if abs(gap) <= neutral_band:
+            labels.append(2)
+        elif gap > 0:
+            labels.append(1)
+        else:
+            labels.append(0)
+    return labels

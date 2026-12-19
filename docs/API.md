@@ -70,6 +70,11 @@ impact, limit, offset`), `GET /news/{id}` (evidence + verification records).
 
 ## Forecast (auth)
 
+`GET /forecast/daily-report` returns one persisted daily cross-asset report per
+IST date and data mode. The report includes next-session opening-gap scenarios
+for the tracked equity/index universe and USD gold/silver futures proxies;
+unsupported or insufficient-evidence forecasts abstain.
+
 `GET /forecast/{symbol}?horizon=1d|5d|20d`, `GET /forecast/models`,
 `POST /forecast/{symbol}/backtest` (analyst/admin).
 

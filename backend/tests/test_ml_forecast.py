@@ -3,7 +3,7 @@
 from datetime import date
 
 from app.ml import backtest, calibration
-from app.ml.features import build_features, make_labels
+from app.ml.features import build_features, make_labels, make_open_gap_labels
 from app.providers.registry import get_registry
 from app.services import forecast_service
 
@@ -39,6 +39,22 @@ def test_labels_future_unavailable_are_none():
     labels = make_labels(closes, horizon=5, neutral_band=0.01)
     assert all(label is None for label in labels[-5:])
     assert labels[0] is not None
+
+
+def test_open_gap_labels_use_next_open_against_current_close():
+    opens = [100.0, 103.0, 99.0, 100.05]
+    closes = [102.0, 101.0, 100.0, 100.0]
+    labels = make_open_gap_labels(opens, closes, neutral_band=0.001)
+    assert labels == [1, 0, 2, None]
+
+
+def test_open_gap_labels_reject_misaligned_series():
+    try:
+        make_open_gap_labels([100.0], [100.0, 101.0])
+    except ValueError as exc:
+        assert "same length" in str(exc)
+    else:
+        raise AssertionError("misaligned open/close series must be rejected")
 
 
 def test_features_are_point_in_time():
@@ -83,6 +99,7 @@ def test_forecast_structure_and_disclaimer():
         assert abs(total - 1.0) < 1e-6
         for v in p.values():
             assert 0.0 <= v <= 1.0
+        assert 0.0 <= res["confidence_score"] <= 10.0
 
 
 def test_forecast_abstains_when_not_beating_baselines():

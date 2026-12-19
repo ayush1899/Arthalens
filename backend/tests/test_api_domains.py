@@ -178,3 +178,14 @@ def test_forecast_endpoint(client, auth_headers):
         "insufficient_confidence",
     }
     assert "out_of_sample_performance" in body
+
+
+def test_daily_forecast_report_requires_auth_and_returns_snapshot(client, auth_headers, monkeypatch):
+    from app.services import daily_report_service
+
+    snapshot = {"report_date": "2025-01-02", "items": [], "coverage": {"supported_assets": 0}}
+    monkeypatch.setattr(daily_report_service, "get_or_create_daily_report", lambda db: snapshot)
+    assert client.get("/api/forecast/daily-report").status_code == 401
+    response = client.get("/api/forecast/daily-report", headers=auth_headers())
+    assert response.status_code == 200
+    assert response.json() == snapshot

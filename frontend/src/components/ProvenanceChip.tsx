@@ -11,8 +11,8 @@ const MODE_COLOR: Record<string, 'default' | 'warning' | 'success'> = {
 function label(p: Provenance): string {
   if (p.mode === 'LIVE') return p.is_stale ? 'LIVE · STALE' : 'LIVE';
   if (p.mode === 'DELAYED') {
-    const mins = Math.max(1, Math.round(p.delay_seconds / 60));
-    return `DELAYED ~${mins}m${p.is_stale ? ' · STALE' : ''}`;
+    const delay = p.delay_seconds ? ` ~${Math.round(p.delay_seconds / 60)}m` : ' · lag unspecified';
+    return `DELAYED${delay}${p.is_stale ? ' · STALE' : ''}`;
   }
   return `DEMO${p.is_stale ? ' · STALE' : ''}`;
 }

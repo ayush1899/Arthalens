@@ -81,8 +81,7 @@ class Provenance(BaseModel):
         if self.mode == ProviderMode.LIVE:
             base = "LIVE"
         elif self.mode == ProviderMode.DELAYED:
-            mins = max(1, self.delay_seconds // 60)
-            base = f"DELAYED ~{mins}m"
+            base = f"DELAYED ~{self.delay_seconds // 60}m" if self.delay_seconds else "DELAYED · lag unspecified"
         else:
             base = "DEMO (sample data)"
         if self.is_stale:

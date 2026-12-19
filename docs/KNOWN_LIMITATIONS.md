@@ -11,14 +11,21 @@ real, so nothing is over-claimed.
 - No licensed live adapter ships enabled. NSE/BSE/IBJA/MCX require commercial
   licences; broker data requires the user's own credentials. The adapters are
   interfaces + configuration, verified structurally, not against live feeds.
+- The cross-asset daily outlook uses the configured tracked equities/indices
+  and USD gold/silver futures proxies; it is not complete NSE/BSE or MCX
+  coverage. Yahoo Finance's underlying feed rights and exact delay are
+  unverified. Metal proxy prices are not Indian retail or MCX quotes.
 - Demo article/document URLs use the reserved `.invalid` TLD so no real citation
   is implied.
 
 ## Forecasting
 
-- The baseline logistic model **does not beat baselines** on the synthetic demo
-  data, so the forecast service **abstains** by design. This is correct, honest
-  behaviour — not a bug.
+- The forecast service abstains on synthetic DEMO data and when walk-forward
+  evidence is insufficient, confidence is low, or baselines are not beaten.
+  This is correct, honest behaviour — not a bug.
+- The next-session open outlook is trained on next-open-versus-prior-close gap
+  labels, separately from close-to-close return forecasts. Its 0–10 confidence
+  score is a calibrated class probability scale, not a success rate.
 - Reported metrics come from synthetic data and **do not** indicate any
   live-market edge.
 - Backtests do not yet apply transaction costs, slippage, turnover, liquidity

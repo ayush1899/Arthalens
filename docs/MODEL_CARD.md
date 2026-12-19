@@ -1,13 +1,14 @@
-# Model Card — Direction Classifier
+# Model Card — Market Direction & Opening-Gap Forecasts
 
 ## Overview
 
-- **Name/version:** `logreg-softmax-v1`.
-- **Task:** classify the close-to-close return direction (down / up / neutral)
-  over a horizon.
+- **Name/version:** `xgboost-time-series-calibrated-v2`.
+- **Tasks:** classify close-to-close direction and, separately, the next-session
+  opening gap (next open versus current close).
 - **Horizons:** next session (1d), 5 sessions (5d), 20 sessions (20d).
-- **Algorithm:** multinomial logistic regression (softmax) with L2, implemented
-  in pure Python (`app/ml/logreg.py`) for portability and determinism.
+- **Algorithm:** an open-source XGBoost classifier with time-ordered isotonic calibration;
+  walk-forward logistic regression and simple market baselines are used for
+  out-of-sample comparison.
 
 ## Intended use
 
@@ -22,10 +23,15 @@ momentum_20`. Features at time *t* use only data up to *t*.
 
 ## Output
 
-Calibrated probabilities for {down, up, neutral} with a precise definition of
+Calibrated close-to-close probabilities for {down, up, neutral} with a precise definition of
 "neutral" (|forward return| ≤ band: 0.5%/1.5%/3.0% for 1d/5d/20d), plus expected
 return, a 90% prediction interval, expected volatility, downside risk, bull/base/
 bear scenarios, model confidence and a data-quality score.
+
+The daily report separately estimates the next session's opening gap from the
+next open versus the previous close. It never substitutes close-to-close
+probabilities for opening direction. Gold and silver use USD futures proxies,
+not Indian retail or MCX prices.
 
 ## Probability definition
 
@@ -35,11 +41,13 @@ bear scenarios, model confidence and a data-quality score.
 ## Training & evaluation
 
 - Time-series **walk-forward** validation (expanding window, no shuffling).
-- The last `horizon` rows of each training window are dropped (label leakage
-  guard).
+- Training labels whose outcomes cross a test boundary are excluded.
 - Metrics: Brier score, log loss, directional accuracy, expected calibration
   error, reliability curve.
 - **Baselines:** buy-and-hold, no-change, moving-average, historical-frequency.
+- Confidence displayed on the 0–10 scale is the top calibrated class
+  probability multiplied by ten; it is **not** a historical success rate or an
+  accuracy guarantee.
 
 ## Deployment rule
 
@@ -57,13 +65,19 @@ sources conflict, or the model does not beat baselines.
 
 ## Explainability
 
-Linear feature attributions (coefficient × standardized value) are shown as
-"primary positive/negative factors". **Attribution shows association, not
-causation.** SHAP or similar can be substituted without changing the contract.
+TreeSHAP feature attributions decompose raw class margins for the latest sample
+and are shown as "primary positive/negative factors". They do not decompose the
+isotonic-calibrated probability and are not causal explanations.
 
 ## Limitations & ethics
 
-- DEMO data is synthetic; metrics do not transfer to live markets.
+- DEMO data is synthetic; the service abstains on DEMO data and its metrics do
+  not transfer to live markets.
+- The daily report covers the application's tracked equity/index universe and
+  USD gold/silver futures proxies, not every NSE/BSE security or MCX contract.
+- Yahoo Finance is an unofficial source whose underlying feed rights and exact
+  delay are not verified; provenance marks the licence unknown and delay
+  unspecified.
 - No guarantee of accuracy or profit; markets are non-stationary.
 - Not calibrated for any specific "profit probability".
 - Must not be used as sole basis for financial decisions.

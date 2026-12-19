@@ -182,7 +182,7 @@ See [docs/SECURITY.md](docs/SECURITY.md) and [docs/DATA_LICENSING.md](docs/DATA_
 | Mode      | Meaning                                              | Badge            |
 |-----------|------------------------------------------------------|------------------|
 | `DEMO`    | Deterministic fixtures. Not real, not live.          | `DEMO DATA`      |
-| `DELAYED` | Yahoo Finance chart data and Google News RSS for personal, non-commercial use; timestamps and source attribution are shown. | `DELAYED DATA` |
+| `DELAYED` | Unofficial Yahoo Finance chart endpoint and attributed publisher RSS; exact exchange-feed rights and market-data delay are unverified. | `DELAYED DATA` |
 | `LIVE`    | Licensed real-time feed (requires vendor credentials).| `LIVE DATA`     |
 
 The mode is set by `BMA_DATA_MODE`. DELAYED mode uses public feeds; fallback data

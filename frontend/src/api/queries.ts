@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './client';
 import { useAuth, type AuthUser } from '@/store/auth';
-import type { IndexDTO, Meta, NewsItem, QuoteDTO } from './types';
+import type { DailyMarketReport, IndexDTO, Meta, NewsItem, QuoteDTO } from './types';
 
 // ---------------- meta ----------------
 export function useMeta() {
@@ -250,5 +250,14 @@ export function useForecast(symbol: string, horizon: string) {
     queryFn: async () =>
       (await api.get(`/forecast/${symbol}`, { params: { horizon } })).data,
     enabled: !!symbol,
+  });
+}
+
+export function useDailyMarketReport() {
+  return useQuery<DailyMarketReport>({
+    queryKey: ['forecast', 'daily-report'],
+    queryFn: async () => (await api.get('/forecast/daily-report')).data,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
   });
 }

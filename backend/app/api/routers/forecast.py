@@ -15,9 +15,17 @@ from app.ml.features import build_features
 from app.models.forecast import Forecast, ModelDefinition
 from app.models.user import User
 from app.providers.registry import get_registry
-from app.services import catalog, forecast_service
+from app.services import catalog, daily_report_service, forecast_service
 
 router = APIRouter()
+
+
+@router.get("/daily-report")
+def daily_report(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    return daily_report_service.get_or_create_daily_report(db)
 
 
 @router.get("/models")

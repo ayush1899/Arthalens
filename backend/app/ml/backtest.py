@@ -29,9 +29,12 @@ def walk_forward(
     n_splits: int = 5,
     min_train: int = 60,
     seed: int = 42,
+    label_values: list[int | None] | None = None,
 ) -> dict:
     """Return OOS predictions + metrics for the model and every baseline."""
-    labels = make_labels(fm.closes, horizon, neutral_band)
+    labels = label_values if label_values is not None else make_labels(fm.closes, horizon, neutral_band)
+    if len(labels) != len(fm.rows):
+        raise ValueError("labels must align with feature rows")
     # usable rows: those with a known (non-None) label
     usable = [i for i, y in enumerate(labels) if y is not None]
     if len(usable) < min_train + n_splits:
