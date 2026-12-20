@@ -13,6 +13,10 @@ COUNT = 126
 
 
 def banking(names, days, rows):
+    return financial_features(names, days, rows, "nii")
+
+
+def financial_features(names, days, rows, denominator):
     data = np.zeros((len(days), len(names), 6))
     seen = set()
     coverage = []
@@ -20,11 +24,11 @@ def banking(names, days, rows):
         name = row["symbol"]
         period = date.fromisoformat(row["period"])
         after = date.fromisoformat(row["available_after"])
-        actual, nii = row["pat"], row["nii"]
+        actual, base = row["pat"], row[denominator]
         if (name, period) in seen or period >= after or not row["results"].startswith("https://"):
             raise ValueError("Inconsistent result")
         seen.add((name, period))
-        if nii <= 0 or not np.isfinite([actual, nii]).all():
+        if base <= 0 or not np.isfinite([actual, base]).all():
             raise ValueError("Invalid financial amounts")
         has = "estimate" in row
         surprise = 0
@@ -35,8 +39,8 @@ def banking(names, days, rows):
             estimate = row["estimate"]
             if not np.isfinite(estimate):
                 raise ValueError("Invalid estimate")
-            # Bound small-denominator effects when banks have near-zero profits.
-            surprise = (actual - estimate) / max(abs(estimate), 0.05 * nii)
+            # Bound small-denominator effects for companies with near-zero profits.
+            surprise = (actual - estimate) / max(abs(estimate), 0.05 * base)
         if name not in names:
             continue
         pos = names.index(name)
@@ -47,8 +51,8 @@ def banking(names, days, rows):
                 used = True
                 data[i, pos] = [
                     1,
-                    actual / nii,
-                    np.log1p(nii),
+                    actual / base,
+                    np.log1p(base),
                     int(has),
                     np.clip(surprise, -1, 1),
                     np.exp(-age / 30) * np.clip(surprise, -1, 1),

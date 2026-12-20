@@ -240,3 +240,32 @@ Training still requires full histories. Both exchanges use the same
 nine bank candidates and dates. Do not count dual listings as independent
 trials. Quarterly values repeat over many stock-days. The paired 95%
 interval resamples six 21-session blocks and has limited precision.
+
+## Multisector holdout
+
+From backend, after caching the bank audit inputs, run
+`python -m scripts.sector_audit --personal-only`. Add `--offline` to require
+the local bulk cache. The pinned [TejHQ archive](https://huggingface.co/datasets/tejhq/indian-markets)
+supplies raw prices and split/bonus events for 18 new issuers. Keep the
+private sector_v8 reports, prices and fitted parameters local. Recheck
+permissions before any commercial use.
+
+The linked March and June 2026 figures in scripts/sector_results.json
+use INR crore. PL Capital's March-quarter PAT estimates on page 37 are
+converted from millions. Wipro and Adani Ports use published averages.
+Tata Consumer uses Kotak's estimate in the Informist table. Polycab has
+no estimate here. Reported profit can differ from a broker's adjusted or
+attributable basis. Treat the gap as a noisy signal. Colgate reports
+standalone numbers. Delay March results through May 31 and June results
+through August 15. Expire after 100 days. Sales and bank net interest
+income occupy separate columns.
+
+Compare blend and control on identical training universes. Both weight
+price signals at 75% and the augmented model at 25%. Only blend includes
+the additional nonbank inputs. Equal weight is rebalanced on the same
+schedule. The next-close direction score differs from the open-to-open
+portfolio objective. Returns exclude dividends and include liquidation.
+The 84 decisions precede the October 30 archive cutoff. Training labels
+end before the first decision. These dates overlap earlier studies and
+complete-history selection can introduce survivorship bias. Both exchanges
+share issuers. Four 21-session blocks give very limited uncertainty estimates.
