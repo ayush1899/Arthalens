@@ -64,6 +64,31 @@ test('Forecast Lab shows cross-asset opening outlook and confidence scale', asyn
     staleness_reason: null,
     raw_record_id: 'test',
   };
+  await page.route('**/api/forecast/learning-status*', (route) =>
+    route.fulfill({
+      json: {
+        symbol: 'ALL',
+        horizon: 'ALL',
+        total_predictions: 26,
+        scored_predictions: 6,
+        pending_predictions: 20,
+        correct_predictions: 4,
+        accuracy: 0.6667,
+        accuracy_percent: 66.7,
+        brier_score: 0.42,
+        calibration_bins: [{
+          confidence_bucket: '6-7',
+          average_confidence: 0.65,
+          empirical_accuracy: 0.67,
+          samples: 6,
+        }],
+        recent_outcomes: [],
+        learning_method: 'Measured realised outcomes update the rolling empirical prior.',
+        minimum_samples_for_blend: 20,
+        learning_status: 'learning',
+      },
+    }),
+  );
   await page.route('**/api/forecast/daily-report', (route) =>
     route.fulfill({
       json: {
@@ -141,6 +166,8 @@ test('Forecast Lab shows cross-asset opening outlook and confidence scale', asyn
   await page.getByRole('link', { name: 'Forecast Lab', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: 'Forecast Lab' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Transparent self-learning performance' })).toBeVisible();
+  await expect(page.getByText('66.7%')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Next-session market outlook' })).toBeVisible();
   await expect(page.getByText('positive open', { exact: true })).toBeVisible();
   await expect(page.getByText('8.7 / 10')).toBeVisible();

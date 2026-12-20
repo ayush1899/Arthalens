@@ -10,7 +10,7 @@ from app.core.config import settings
 from app.core.indian import now_ist, now_utc
 from app.models.forecast import DailyMarketReportSnapshot
 from app.providers.fixtures.data import EQUITIES, INDICES
-from app.services import forecast_service
+from app.services import forecast_service, learning_service
 
 METALS = [
     {"symbol": "GOLD", "name": "Gold futures proxy", "asset_class": "metal", "sector": "Precious metals"},
@@ -48,6 +48,21 @@ def _forecast_asset(asset: dict[str, str]) -> dict[str, Any]:
     is_abstained = not opening or bool(opening.get("abstained", True))
     return {
         **asset,
+        "signal": result.get("signal"),
+        "abstained_before_learning": result.get("abstained", True),
+        "probabilities": result.get("probabilities"),
+        "probability_definition": result.get("probability_definition"),
+        "model_confidence": result.get("model_confidence"),
+        "confidence_score": result.get("confidence_score"),
+        "expected_return": result.get("expected_return"),
+        "prediction_interval_90pct": result.get("prediction_interval_90pct"),
+        "expected_volatility": result.get("expected_volatility"),
+        "downside_risk": result.get("downside_risk"),
+        "scenarios": result.get("scenarios"),
+        "explanation": result.get("explanation"),
+        "disclaimer": result.get("disclaimer"),
+        "expires_at": result.get("expires_at"),
+        "out_of_sample_performance": result.get("out_of_sample_performance"),
         "price": result.get("latest_close"),
         "price_unit": "USD / troy oz" if asset["asset_class"] == "metal" else (
             "index points" if asset["asset_class"] == "index" else "INR"
@@ -64,11 +79,17 @@ def _forecast_asset(asset: dict[str, str]) -> dict[str, Any]:
     }
 
 
-def generate_daily_report() -> dict[str, Any]:
+def generate_daily_report(db=None) -> dict[str, Any]:
     """Create a walk-forward-evaluated opening outlook for the supported universe."""
     assets = _universe()
     with ThreadPoolExecutor(max_workers=4, thread_name_prefix="daily-forecast") as executor:
         items = list(executor.map(_forecast_asset, assets))
+    if db is not None:
+        learning_service.evaluate_expired_forecasts(db)
+        for item in items:
+            learning_service.apply_empirical_learning(db, item["symbol"], "1d", item)
+            item["learning_status"] = learning_service.learning_status(db, symbol=item["symbol"], horizon="1d")
+            learning_service.persist_prediction(db, item["symbol"], item)
 
     positive = sum(
         1 for item in items
@@ -116,7 +137,7 @@ def get_or_create_daily_report(db) -> dict[str, Any]:
     if existing:
         return existing.payload
 
-    payload = generate_daily_report()
+    payload = generate_daily_report(db)
     snapshot = DailyMarketReportSnapshot(
         report_date=report_date,
         data_mode=data_mode,

@@ -139,3 +139,46 @@ export interface DailyMarketReport {
   items: DailyReportItem[];
   disclaimer: string;
 }
+
+export interface LearningCalibrationBin {
+  confidence_bucket: string;
+  average_confidence: number;
+  empirical_accuracy: number;
+  samples: number;
+}
+
+export interface LearningOutcome {
+  forecast_id: number;
+  symbol: string | null;
+  horizon: string;
+  predicted_signal: string;
+  predicted_confidence: number;
+  actual_direction: string;
+  realized_return: number;
+  correct: boolean | null;
+  evaluated_at: string;
+}
+
+export interface ForecastLearningStatus {
+  symbol: string;
+  horizon: string;
+  total_predictions: number;
+  scored_predictions: number;
+  pending_predictions: number;
+  correct_predictions: number;
+  accuracy: number | null;
+  accuracy_percent: number | null;
+  brier_score: number | null;
+  calibration_bins: LearningCalibrationBin[];
+  recent_outcomes: LearningOutcome[];
+  learning_method: string;
+  minimum_samples_for_blend: number;
+  learning_status: 'warming_up' | 'learning';
+}
+
+export interface ForecastOutcomeEvaluation {
+  evaluated: number;
+  skipped: number;
+  pending: number;
+  evaluated_at: string;
+}

@@ -1,5 +1,6 @@
-from app.models.forecast import DailyMarketReportSnapshot
-from app.services import daily_report_service
+from app.models.forecast import DailyMarketReportSnapshot, Forecast, ForecastOutcome
+from app.models.market import Exchange, Instrument
+from app.services import daily_report_service, learning_service
 
 
 def test_daily_report_covers_supported_asset_classes_and_summarizes_forecasts(monkeypatch):
@@ -47,7 +48,7 @@ def test_daily_report_is_persisted_and_reused_for_the_same_date_and_mode(db, mon
     payload = {"report_date": "2025-01-02", "items": [], "coverage": {"supported_assets": 0}}
     generated = 0
 
-    def fake_generate() -> dict:
+    def fake_generate(db=None) -> dict:
         nonlocal generated
         generated += 1
         return payload
@@ -57,3 +58,72 @@ def test_daily_report_is_persisted_and_reused_for_the_same_date_and_mode(db, mon
     assert daily_report_service.get_or_create_daily_report(db) == payload
     assert generated == 1
     assert db.query(DailyMarketReportSnapshot).count() == 1
+
+
+def test_learning_status_is_transparent_and_warming_up_without_outcomes(db):
+    status = learning_service.learning_status(db)
+    assert status["learning_status"] == "warming_up"
+    assert status["accuracy"] is None
+    assert status["scored_predictions"] == 0
+
+
+def test_empirical_learning_blend_requires_20_scored_outcomes(db):
+    exchange = Exchange(code="NSE-TEST", name="Test Exchange")
+    db.add(exchange)
+    db.flush()
+    instrument = Instrument(
+        exchange_id=exchange.id,
+        symbol="LEARNTEST",
+        name="Learning Test",
+        instrument_type="EQUITY",
+    )
+    db.add(instrument)
+    db.flush()
+
+    forecasts = []
+    for _index in range(20):
+        forecast = Forecast(
+            instrument_id=instrument.id,
+            horizon="1d",
+            signal="bullish_research_signal",
+            prob_up=0.7,
+            prob_down=0.2,
+            prob_neutral=0.1,
+            model_confidence=0.7,
+            abstained=False,
+            explanation={"learning": {"base_close": 100.0}},
+            created_at=learning_service.now_utc(),
+            expires_at=learning_service.now_utc(),
+            provenance={},
+        )
+        db.add(forecast)
+        db.flush()
+        forecasts.append(forecast)
+        db.add(
+            ForecastOutcome(
+                forecast_id=forecast.id,
+                realized_return=0.01,
+                realized_direction="up",
+                correct=True,
+                evaluated_at=learning_service.now_utc(),
+            )
+        )
+    db.commit()
+
+    status = learning_service.learning_status(db, symbol="LEARNTEST", horizon="1d")
+    assert status["learning_status"] == "learning"
+    assert status["scored_predictions"] == 20
+    assert status["accuracy_percent"] == 100.0
+
+    result = {
+        "symbol": "LEARNTEST",
+        "horizon": "1d",
+        "abstained": False,
+        "signal": "bullish_research_signal",
+        "probabilities": {"down": 0.2, "up": 0.7, "neutral": 0.1},
+        "model_confidence": 0.7,
+    }
+    learned = learning_service.apply_empirical_learning(db, "LEARNTEST", "1d", result)
+    assert learned["learning"]["blend_applied"] is True
+    assert learned["learning"]["empirical_prior"]["up"] == 1.0
+    assert learned["probabilities"]["up"] > 0.7

@@ -1,14 +1,20 @@
 import { useState } from 'react';
 import {
   Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Card, CardContent, Chip,
-  Grid, LinearProgress, MenuItem, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField,
+  CircularProgress, Grid, LinearProgress, MenuItem, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField,
   ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import PageHeader from '@/components/PageHeader';
 import ProvenanceChip from '@/components/ProvenanceChip';
-import { useDailyMarketReport, useForecast } from '@/api/queries';
+import {
+  useDailyMarketReport,
+  useEvaluateForecastOutcomes,
+  useForecast,
+  useForecastLearning,
+} from '@/api/queries';
+import type { ForecastLearningStatus, ForecastOutcomeEvaluation } from '@/api/types';
 import { formatIST } from '@/lib/format';
 
 const SIGNAL_LABEL: Record<string, { text: string; color: 'success' | 'error' | 'default' | 'warning' }> = {
@@ -24,6 +30,8 @@ export default function ForecastLab() {
   const [horizon, setHorizon] = useState('1d');
   const { data, isLoading, isError } = useForecast(symbol, horizon);
   const report = useDailyMarketReport();
+  const learning = useForecastLearning();
+  const evaluateOutcomes = useEvaluateForecastOutcomes();
   const [assetFilter, setAssetFilter] = useState('all');
   const [search, setSearch] = useState('');
   const filteredItems = (report.data?.items ?? []).filter((item) => {
@@ -41,6 +49,38 @@ export default function ForecastLab() {
         title="Forecast Lab"
         subtitle="A daily, evidence-led view of India's tracked markets. Scenarios are not investment instructions."
       />
+
+      <Card variant="outlined" sx={{ mb: 3, borderColor: 'primary.main' }}>
+        <CardContent>
+          <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" spacing={2}>
+            <Box>
+              <Typography variant="h4">Transparent self-learning performance</Typography>
+              <Typography color="text.secondary">
+                Every prediction is saved, then scored against the first available real market close after expiry.
+              </Typography>
+            </Box>
+            <Button
+              variant="outlined"
+              disabled={evaluateOutcomes.isPending}
+              onClick={() => {
+                evaluateOutcomes.mutate(undefined, {
+                  onSuccess: () => {
+                    learning.refetch();
+                    report.refetch();
+                  },
+                });
+              }}
+            >
+              {evaluateOutcomes.isPending ? 'Scoring outcomes…' : 'Score pending outcomes'}
+            </Button>
+          </Stack>
+
+          {learning.isLoading && <LinearProgress sx={{ mt: 2 }} />}
+          {learning.data && (
+            <LearningDashboard learning={learning.data} evaluation={evaluateOutcomes.data} />
+          )}
+        </CardContent>
+      </Card>
 
       <Card variant="outlined" sx={{ mb: 3, overflow: 'visible' }}>
         <CardContent>
@@ -334,6 +374,150 @@ export default function ForecastLab() {
             </Card>
           </Grid>
         </Grid>
+      )}
+    </Box>
+  );
+}
+
+function LearningDashboard({ learning, evaluation }: { learning: ForecastLearningStatus; evaluation?: ForecastOutcomeEvaluation }) {
+  const accuracy = learning.accuracy_percent ?? 0;
+  return (
+    <Box sx={{ mt: 2 }}>
+      {evaluation && (
+        <Alert severity="success" sx={{ mb: 2 }}>
+          Outcome scoring completed. The dashboard reflects all newly evaluated predictions.
+        </Alert>
+      )}
+      <Grid container spacing={1.5}>
+        <Grid item xs={6} md={3}>
+          <Card variant="outlined">
+            <CardContent sx={{ textAlign: 'center', '&:last-child': { pb: 2 } }}>
+              <Box sx={{ position: 'relative', display: 'inline-flex' }}>
+                <CircularProgress
+                  variant="determinate"
+                  value={learning.accuracy_percent ?? 0}
+                  size={86}
+                  thickness={5}
+                  color={accuracy >= 85 ? 'success' : accuracy >= 60 ? 'warning' : 'primary'}
+                />
+                <Box
+                  sx={{
+                    position: 'absolute',
+                    inset: 0,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Typography variant="h5" fontWeight={800}>
+                    {learning.accuracy_percent == null ? '—' : `${learning.accuracy_percent.toFixed(1)}%`}
+                  </Typography>
+                </Box>
+              </Box>
+              <Typography variant="caption" color="text.secondary" display="block">Realised accuracy</Typography>
+            </CardContent>
+          </Card>
+        </Grid>
+        <Grid item xs={6} md={3}>
+          <SummaryCard label="Scored predictions" value={learning.scored_predictions} />
+        </Grid>
+        <Grid item xs={6} md={3}>
+          <SummaryCard label="Waiting for outcome" value={learning.pending_predictions} />
+        </Grid>
+        <Grid item xs={6} md={3}>
+          <Card variant="outlined">
+            <CardContent sx={{ '&:last-child': { pb: 2 } }}>
+              <Typography variant="h4">{learning.learning_status === 'learning' ? 'ACTIVE' : 'WARMING'}</Typography>
+              <Typography variant="caption" color="text.secondary">
+                {learning.minimum_samples_for_blend} scored outcomes required for empirical blend
+              </Typography>
+            </CardContent>
+          </Card>
+        </Grid>
+      </Grid>
+
+      <Alert
+        severity={learning.learning_status === 'learning' ? 'success' : 'info'}
+        sx={{ mt: 2 }}
+      >
+        {learning.learning_method} Brier score: {learning.brier_score == null ? 'not yet available' : learning.brier_score.toFixed(4)}.
+      </Alert>
+
+      {learning.calibration_bins.length > 0 && (
+        <Card variant="outlined" sx={{ mt: 2 }}>
+          <CardContent>
+            <Typography variant="h4" gutterBottom>Calibration curve — predicted vs. realised</Typography>
+            <Stack spacing={1}>
+              {learning.calibration_bins.map((bin) => (
+                <Grid container alignItems="center" key={bin.confidence_bucket} spacing={1}>
+                  <Grid item xs={2} md={1}>
+                    <Typography variant="caption">{bin.confidence_bucket}</Typography>
+                  </Grid>
+                  <Grid item xs={7} md={9}>
+                    <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                      <Box
+                        sx={{
+                          width: `${Math.max(2, bin.average_confidence * 100)}%`,
+                          height: 8,
+                          borderRadius: 4,
+                          bgcolor: 'primary.main',
+                        }}
+                        title={`Predicted ${(bin.average_confidence * 100).toFixed(1)}%`}
+                      />
+                      <Box
+                        sx={{
+                          width: `${Math.max(2, bin.empirical_accuracy * 100)}%`,
+                          height: 8,
+                          borderRadius: 4,
+                          bgcolor: 'success.main',
+                        }}
+                        title={`Realised ${(bin.empirical_accuracy * 100).toFixed(1)}%`}
+                      />
+                    </Box>
+                  </Grid>
+                  <Grid item xs={3} md={2}>
+                    <Typography variant="caption" color="text.secondary">
+                      n={bin.samples}
+                    </Typography>
+                  </Grid>
+                </Grid>
+              ))}
+            </Stack>
+          </CardContent>
+        </Card>
+      )}
+
+      {learning.recent_outcomes.length > 0 && (
+        <Table size="small" sx={{ mt: 2 }}>
+          <TableHead>
+            <TableRow>
+              <TableCell>Prediction</TableCell>
+              <TableCell>Predicted</TableCell>
+              <TableCell>Actual</TableCell>
+              <TableCell align="right">Return</TableCell>
+              <TableCell align="right">Result</TableCell>
+              <TableCell align="right">Evaluated</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {learning.recent_outcomes.map((outcome) => (
+              <TableRow key={outcome.forecast_id}>
+                <TableCell>{outcome.symbol} · {outcome.horizon}</TableCell>
+                <TableCell>{outcome.predicted_signal.replace(/_/g, ' ')}</TableCell>
+                <TableCell>{outcome.actual_direction}</TableCell>
+                <TableCell align="right">{(outcome.realized_return * 100).toFixed(2)}%</TableCell>
+                <TableCell align="right">
+                  <Chip
+                    size="small"
+                    color={outcome.correct ? 'success' : 'error'}
+                    label={outcome.correct ? 'Correct' : 'Incorrect'}
+                  />
+                </TableCell>
+                <TableCell align="right">{formatIST(outcome.evaluated_at)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
     </Box>
   );

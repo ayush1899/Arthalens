@@ -15,9 +15,28 @@ from app.ml.features import build_features
 from app.models.forecast import Forecast, ModelDefinition
 from app.models.user import User
 from app.providers.registry import get_registry
-from app.services import catalog, daily_report_service, forecast_service
+from app.services import catalog, daily_report_service, forecast_service, learning_service
 
 router = APIRouter()
+
+
+@router.post("/evaluate-outcomes")
+def evaluate_outcomes(
+    db: Session = Depends(get_db),
+    user: User = Depends(require_analyst),
+) -> dict:
+    return learning_service.evaluate_expired_forecasts(db)
+
+
+@router.get("/learning-status")
+def learning_status(
+    symbol: str | None = None,
+    horizon: str | None = Query(default=None, pattern="^(1d|5d|20d)$"),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    learning_service.evaluate_expired_forecasts(db)
+    return learning_service.learning_status(db, symbol=symbol, horizon=horizon)
 
 
 @router.get("/daily-report")
@@ -25,6 +44,7 @@ def daily_report(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> dict:
+    learning_service.evaluate_expired_forecasts(db)
     return daily_report_service.get_or_create_daily_report(db)
 
 
@@ -54,7 +74,10 @@ def forecast(
     user: User = Depends(get_current_user),
 ) -> dict:
     result = forecast_service.generate_forecast(symbol, horizon)
-    _persist(db, symbol, result)
+    learning_service.evaluate_expired_forecasts(db)
+    learning_service.apply_empirical_learning(db, symbol, horizon, result)
+    result["learning_status"] = learning_service.learning_status(db, symbol=symbol, horizon=horizon)
+    learning_service.persist_prediction(db, symbol, result)
     return result
 
 
