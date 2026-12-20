@@ -15,7 +15,7 @@ START = {"NSE": "2010-01-04", "BSE": "2024-07-08"}
 SYMBOLS = ("INFY", "ITC", "TCS", "RELIANCE", "HDFCBANK")
 
 
-def fetch():
+def fetch(symbols=SYMBOLS, manifest_name="manifest.json"):
     root = ROOT / "raw"
     root.mkdir(parents=True, exist_ok=True)
     last = 0
@@ -46,9 +46,9 @@ def fetch():
     end = date.fromisoformat(status["trading_date"])
     if end > datetime.now(UTC).date():
         raise ValueError("Future trading date")
-    paths = {s: "actions/" + s for s in SYMBOLS}
+    paths = {s: "actions/" + s for s in symbols}
     for ex, start in START.items():
-        for s in (*SYMBOLS, "INFOSYSTCH") if ex == "NSE" else SYMBOLS:
+        for s in (*symbols, "INFOSYSTCH") if ex == "NSE" else symbols:
             paths[ex + "-" + s] = f"ohlcv/{ex.lower()}/{s}?from={start}&to={end}"
     receipts = {}
     for key, path in paths.items():
@@ -62,7 +62,7 @@ def fetch():
         receipts[key] = {"file": dest.name, "endpoint": path, "sha256": hashlib.sha256(raw).hexdigest()}
         print(key, len(payload["data"]), flush=True)
     manifest = {"terms": TERMS, "scope": "individual research only", "end": str(end), "files": receipts}
-    (root / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf8")
+    (root / manifest_name).write_text(json.dumps(manifest, indent=2), encoding="utf8")
 
 
 if __name__ == "__main__":

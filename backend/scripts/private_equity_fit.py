@@ -11,9 +11,9 @@ from app.ml.equity_baseline import parse_bars, single_stock
 from scripts.private_tejhq import ROOT, START, SYMBOLS, TERMS
 
 
-def load_panels(root):
+def load_panels(root, symbols=SYMBOLS, manifest_name="manifest.json", exclusions=None):
     base = root / "raw"
-    manifest = json.loads((base / "manifest.json").read_bytes())
+    manifest = json.loads((base / manifest_name).read_bytes())
     if manifest["terms"] != TERMS or manifest["scope"] != "individual research only":
         raise ValueError("Private scope missing")
     end = date.fromisoformat(manifest["end"])
@@ -30,20 +30,26 @@ def load_panels(root):
     details = {}
     for ex, start in START.items():
         panels[ex] = {}
-        for name in SYMBOLS:
+        for name in symbols:
             key = ex + "-" + name
-            rows = parse_bars(ex, name, date.fromisoformat(start), end, read(key))
-            if key == "NSE-INFY":
-                old = parse_bars(ex, "INFOSYSTCH", date.fromisoformat(start), end, read("NSE-INFOSYSTCH"))
-                if old[-1]["bar_date"] != date(2011, 6, 28) or rows[0]["bar_date"] != date(2011, 6, 29):
-                    raise ValueError("Unexpected ticker transition")
-                rows = old + rows
-            if str(rows[0]["bar_date"]) != start or rows[-1]["bar_date"] != end:
-                raise ValueError("Incomplete date range for " + key)
-            events = read(name)
-            if events["meta"]["symbol"] != name or len(events["data"]) != events["meta"]["count"]:
-                raise ValueError("Action feed mismatch")
-            adjusted, changes = forward_adjust(rows, events["data"], ex, name)
+            try:
+                rows = parse_bars(ex, name, date.fromisoformat(start), end, read(key))
+                if key == "NSE-INFY":
+                    old = parse_bars(ex, "INFOSYSTCH", date.fromisoformat(start), end, read("NSE-INFOSYSTCH"))
+                    if old[-1]["bar_date"] != date(2011, 6, 28) or rows[0]["bar_date"] != date(2011, 6, 29):
+                        raise ValueError("Unexpected ticker transition")
+                    rows = old + rows
+                if str(rows[0]["bar_date"]) != start or rows[-1]["bar_date"] != end:
+                    raise ValueError("Incomplete date range for " + key)
+                events = read(name)
+                if events["meta"]["symbol"] != name or len(events["data"]) != events["meta"]["count"]:
+                    raise ValueError("Action feed mismatch")
+                adjusted, changes = forward_adjust(rows, events["data"], ex, name)
+            except (ValueError, KeyError, ZeroDivisionError) as exc:
+                if exclusions is None or name in SYMBOLS:
+                    raise
+                exclusions[key] = str(exc)
+                continue
             panels[ex][name] = adjusted
             details[key] = {"first": start, "last": str(end), "count": len(rows), "adjustments": changes}
     return panels, details
@@ -54,6 +60,8 @@ def forward_adjust(rows, events, exchange, symbol):
     for event in events:
         if event["exchange"] != exchange or event["type"] not in ("bonus", "split"):
             continue
+        if any(term in event.get("raw_subject", "").lower() for term in ("debenture", "preference share")):
+            continue
         day = event["ex_date"]
         if day <= str(rows[0]["bar_date"]) or day > str(rows[-1]["bar_date"]):
             continue
@@ -63,6 +71,8 @@ def forward_adjust(rows, events, exchange, symbol):
             factor = 1 + event["ratio_num"] / event["ratio_den"]
         else:
             factor = event["face_value_from"] / event["face_value_to"]
+            if "ratio_num" in event and "bonus" in event.get("raw_subject", "").lower():
+                factor *= 1 + event["ratio_num"] / event["ratio_den"]
         if not math.isfinite(factor) or factor <= 0:
             raise ValueError("Invalid share factor")
         changes[day] = factor
