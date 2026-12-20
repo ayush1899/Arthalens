@@ -100,3 +100,37 @@ All portfolios charge entry, rebalance and exit fees. Report cumulative
 price returns at 10 bps per side alongside stressed returns. The paired
 accuracy interval resamples whole 21-session blocks across all test issuers.
 Intervals with few blocks should be interpreted cautiously.
+
+## Separate earlier windows and prospective scoring
+
+From backend, run `python -m scripts.context_audit --personal-only` or
+append `--offline` to use temporal_v4.json. Keep the output local. The
+snapshot directory name under data/private_tejhq/temporal_v4 is the input
+manifest digest. A later fetch creates a new dated input snapshot.
+
+All v3 issuers are now development candidates. The fixed FRESH list is
+held out on both exchanges. Complete histories and aligned calendars are
+required. This conditions eligibility on later availability. The last
+historical exits precede the v3 first decisions. These are retrospective
+dates that were previously used for development. Each estimator and its
+selection step here use only training issuers and resolved earlier prices.
+The previous candidate set is revalidated on its former training universe
+for the same earlier windows. The short BSE window permits only three
+21-session blocks and does not support a reliable profitability conclusion.
+
+The new classifier blends stock and market interactions with the earlier
+ensemble. The allocation candidate combines a regularized cross-sectional
+rank regression with the earlier relative-return model. Validation selects
+by Brier score and separately by returns at double transaction costs.
+Equal weighting remains eligible. Results are cumulative price returns
+after fees, excluding dividends, taxes and market impact beyond those fees.
+
+A separate refit saves the next-session probabilities and next-open weights
+to pending.json. To score without retraining, run
+`python -m scripts.score_context --personal-only SNAPSHOT` with the
+64-character directory name. This downloads updated prices for held issuers.
+Append `--offline` to score against the current temporal_v4.json cache.
+The command verifies the prediction digest and anchor closes. Direction is
+scored after one session. Portfolio results need 22 subsequent opens for
+a 21-session holding period including liquidation. Null outcomes mean
+there is insufficient subsequent history. Keep the original snapshot.
