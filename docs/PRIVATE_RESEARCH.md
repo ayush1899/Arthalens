@@ -204,3 +204,39 @@ regularized classification and relative-return regressions under the same
 cost-aware allocation. Portfolio returns are cumulative, exclude dividends,
 and charge 10 bps per side. Six blocks of 21 sessions provide little
 evidence for generalization. Earlier experiments used these market dates.
+
+## Bank results and earnings previews
+
+Run `python -m scripts.bank_audit --personal-only` from backend with the
+existing event study's institutional flow cache. Use `--offline` to replay
+banks_v7.json. Keep data/private_tejhq/banks_v7 private. No orders or
+application predictions use these experiments.
+
+The bank_results.json table contains manually matched quarterly figures
+in INR crore. NII is net interest income. PAT is reported standalone
+profit after tax. PAT divided by NII is a separate feature from nonbank
+profit margins. Forecasts are dated sell-side estimates, generally from
+one research firm, with polls where specified by the linked source.
+They are not a uniform consensus. Original estimates in INR millions
+are divided by 10 and billions multiplied by 100. Published precision
+varies. Result and estimate links are attached to each observation.
+
+For additional rows, verify the forecast was published before the actual
+announcement and matches the same period, issuer, accounting basis and
+units. The date available_after is a conservative data embargo through
+the 15th of the second month after quarter end, not an announcement
+timestamp. Require a longer embargo for later results. Missing estimates
+remain unobserved. Features expire after 100 days and later reports
+replace earlier observations. The surprise denominator has a 5% of NII
+floor to bound the impact of small PAT estimates.
+
+The former event holdout joins the training candidates. The previous
+control uses the old universe and old inputs. The price-only and augmented
+fits share expanded training stocks. Blend combines their probabilities
+and relative scores 75/25 before cost-aware allocation. All models are
+frozen before the first test decision. The test requires 380 matching
+sessions including a 252-session feature warmup, with no backfilling.
+Training still requires full histories. Both exchanges use the same
+nine bank candidates and dates. Do not count dual listings as independent
+trials. Quarterly values repeat over many stock-days. The paired 95%
+interval resamples six 21-session blocks and has limited precision.
