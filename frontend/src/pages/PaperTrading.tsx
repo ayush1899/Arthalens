@@ -41,6 +41,11 @@ export default function PaperTrading() {
         Real-money execution is disabled. This simulates fills, slippage and Indian charges with virtual cash.
       </Alert>
 
+      {account.data?.valuation_complete === false && <Alert severity="warning">Some marks are missing or stale. Total equity is unavailable.</Alert>}
+      {account.data?.reconciliation?.issues?.length > 0 && <Alert severity="error">Paper ledger discrepancies detected. Review fills before trading.</Alert>}
+      {account.data?.realized_pnl != null && <Typography sx={{mb:2}}>
+        Realised P&amp;L {formatINR(account.data.realized_pnl)} | Unrealised P&amp;L {account.data.unrealized_pnl == null ? 'Unavailable' : formatINR(account.data.unrealized_pnl)}
+      </Typography>}
       <Grid container spacing={2}>
         <Grid item xs={12} md={5}>
           <Card variant="outlined">
@@ -81,7 +86,7 @@ export default function PaperTrading() {
               {account.data && (
                 <Stack direction="row" spacing={3}>
                   <Metric label="Cash" value={formatINR(account.data.cash_balance)} />
-                  <Metric label="Equity" value={formatINR(account.data.equity)} />
+                  <Metric label="Equity" value={account.data.equity == null ? "Unavailable" : formatINR(account.data.equity)} />
                   <Metric label="Start" value={formatINR(account.data.starting_cash)} />
                 </Stack>
               )}
@@ -91,8 +96,8 @@ export default function PaperTrading() {
                   {account.data?.positions?.map((p: any) => (
                     <TableRow key={p.symbol}>
                       <TableCell>{p.symbol}</TableCell><TableCell align="right">{p.quantity}</TableCell>
-                      <TableCell align="right">{formatINR(p.avg_cost)}</TableCell><TableCell align="right">{formatINR(p.last_price)}</TableCell>
-                      <TableCell align="right">{formatINR(p.market_value)}</TableCell>
+                      <TableCell align="right">{formatINR(p.avg_cost)}</TableCell><TableCell align="right">{p.last_price == null ? p.quote_status : formatINR(p.last_price)}</TableCell>
+                      <TableCell align="right">{p.market_value == null ? "Unavailable" : formatINR(p.market_value)}</TableCell>
                     </TableRow>
                   ))}
                   {account.data?.positions?.length === 0 && <TableRow><TableCell colSpan={5}><Typography color="text.secondary">No open positions.</Typography></TableCell></TableRow>}

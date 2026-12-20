@@ -147,8 +147,14 @@ class ForecastPipeline:
         
         # 4. Generate predictions from ensemble
         if self.ensemble is None:
-            # Use mock predictions
-            predictions = self._mock_predictions()
+            # Empirical baseline using only realised horizon returns.
+            horizon = self._parse_horizon(request.forecast_horizon)
+            realized = prices["close"].pct_change(horizon).dropna().to_numpy()
+            if horizon < 1 or len(realized) < 10:
+                raise ValueError("Insufficient realised returns")
+            predictions = np.array([[(realized < -0.001).mean(),
+                                     (np.abs(realized) <= 0.001).mean(),
+                                     (realized > 0.001).mean()]])
         else:
             predictions = self.ensemble.predict(X)  # shape (1, 3)
         
@@ -211,12 +217,6 @@ class ForecastPipeline:
         )
         
         return response
-    
-    def _mock_predictions(self) -> np.ndarray:
-        """Return mock predictions for testing."""
-        # Random probabilities that sum to 1
-        probs = np.random.dirichlet([1, 1, 1], size=1)
-        return probs
     
     def _generate_signal(
         self,

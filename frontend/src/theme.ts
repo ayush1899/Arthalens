@@ -9,10 +9,14 @@ const shared: ThemeOptions = {
     h2: { fontSize: '1.5rem', fontWeight: 700 },
     h3: { fontSize: '1.25rem', fontWeight: 600 },
   },
-  shape: { borderRadius: 10 },
+  shape: { borderRadius: 14 },
   components: {
     MuiButton: { defaultProps: { disableElevation: true } },
     MuiPaper: { styleOverrides: { root: { backgroundImage: 'none' } } },
+    MuiCard: { styleOverrides: { root: { borderRadius: 16 } } },
+    MuiAppBar: { styleOverrides: { root: { backdropFilter: 'blur(14px)' } } },
+    MuiListItemButton: { styleOverrides: { root: { borderRadius: 10, margin: '2px 8px', '&.Mui-selected': { fontWeight: 700 } } } },
+    MuiTableCell: { styleOverrides: { root: { paddingTop: 12, paddingBottom: 12 } } },
   },
 };
 
@@ -25,7 +29,7 @@ export const lightTheme = createTheme({
     success: { main: '#1b7f37' },
     error: { main: '#b3261e' },
     warning: { main: '#9a6700' },
-    background: { default: '#f6f7f9', paper: '#ffffff' },
+    background: { default: '#f2f5f3', paper: '#ffffff' },
   },
 });
 

@@ -63,7 +63,7 @@ class Provenance(BaseModel):
     market_timestamp: datetime | None = None
 
     data_class: DataClass = DataClass.END_OF_DAY
-    delay_seconds: int = 0
+    delay_seconds: int | None = None
 
     licence: LicenceClass = LicenceClass.FIXTURE
     quality: DataQuality = DataQuality.OK
@@ -81,7 +81,8 @@ class Provenance(BaseModel):
         if self.mode == ProviderMode.LIVE:
             base = "LIVE"
         elif self.mode == ProviderMode.DELAYED:
-            base = f"DELAYED ~{self.delay_seconds // 60}m" if self.delay_seconds else "DELAYED · lag unspecified"
+            base = (f"DELAYED ~{self.delay_seconds // 60}m" if self.delay_seconds is not None
+                    else "DELAYED · lag unspecified")
         else:
             base = "DEMO (sample data)"
         if self.is_stale:

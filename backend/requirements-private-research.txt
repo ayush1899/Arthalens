@@ -1,0 +1,6 @@
+# Optional local research dependencies, in addition to the base environment
+-r requirements-temporal.txt
+-r requirements-open.txt
+lightgbm>=4.5,<5
+statsmodels>=0.14,<1
+arch>=7,<10

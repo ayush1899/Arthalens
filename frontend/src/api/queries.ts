@@ -3,6 +3,7 @@ import { api } from './client';
 import { useAuth, type AuthUser } from '@/store/auth';
 import type {
   DailyMarketReport,
+  ForecastResponse,
   ForecastOutcomeEvaluation,
   LocalAiStatus,
   IndexDTO,
@@ -253,11 +254,26 @@ export function usePaperOrders() {
 
 // ---------------- forecast ----------------
 export function useForecast(symbol: string, horizon: string) {
-  return useQuery({
+  return useQuery<ForecastResponse>({
     queryKey: ['forecast', symbol, horizon],
     queryFn: async () =>
       (await api.get(`/forecast/${symbol}`, { params: { horizon } })).data,
     enabled: !!symbol,
+  });
+}
+
+export function useResearchStatus() {
+  return useQuery({
+    queryKey: ['forecast', 'research-status'],
+    queryFn: async () => (await api.get('/forecast/research-status')).data,
+    staleTime: 60_000,
+  });
+}
+
+export function useDocumentAnalysis() {
+  return useMutation({
+    mutationFn: async (input: { text: string; source: string; symbol?: string }) =>
+      (await api.post('/forecast/document-analysis', input)).data,
   });
 }
 
@@ -267,6 +283,14 @@ export function useDailyMarketReport() {
     queryFn: async () => (await api.get('/forecast/daily-report')).data,
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: false,
+  });
+}
+
+export function useGenerateDailyMarketReport() {
+  const qc = useQueryClient();
+  return useMutation<DailyMarketReport>({
+    mutationFn: async () => (await api.post('/forecast/daily-report/generate')).data,
+    onSuccess: (report) => qc.setQueryData(['forecast', 'daily-report'], report),
   });
 }
 
@@ -298,5 +322,32 @@ export function useLocalAiBrief() {
   return useMutation<LocalAiStatus>({
     mutationFn: async () =>
       (await api.post('/forecast/ai-brief')).data,
+  });
+}
+
+export function useHistoryCoverage(symbol: string) {
+  return useQuery<{
+    symbol: string; mode: string; bars: number; quarantined: number;
+    first: string | null; last: string | null; captured: string | null;
+  }>({
+    queryKey: ['history-coverage', symbol],
+    queryFn: async () => (await api.get('/forecast/history-coverage', { params: { symbol } })).data,
+    enabled: Boolean(symbol),
+    refetchInterval: 60000,
+  });
+}
+
+type OptionLeg = { oi: number | null; change: number | null; iv: number | null;
+  volume: number | null; spread: number | null };
+
+export function useOptions(symbol: string, expiry: string) {
+  return useQuery<{
+    pcr: number | null; retrieved: string; expiry: string; underlying: string;
+    strikes: Array<{ strike: number; call: OptionLeg; put: OptionLeg }>;
+  }>({
+    queryKey: ['options', symbol, expiry],
+    queryFn: async () => (await api.get('/forecast/options/' + encodeURIComponent(symbol),
+      { params: { expiry } })).data,
+    enabled: false, retry: false,
   });
 }

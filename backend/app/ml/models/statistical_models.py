@@ -7,8 +7,6 @@ from dataclasses import dataclass
 from typing import Optional
 
 import numpy as np
-import pandas as pd
-from scipy import stats
 
 logger = logging.getLogger(__name__)
 
@@ -77,167 +75,66 @@ class ARIMAModel:
         Returns:
             Fit statistics dictionary
         """
-        # Difference the series
-        differenced = self.difference(series, self.config.d)
+        from statsmodels.tsa.arima.model import ARIMA
 
-        # Calculate statistics
-        self.mean = np.mean(differenced)
-        self.std = np.std(differenced)
-
-        # Store coefficients (simplified AR coefficients from ACF)
-        self.coefficients = {
-            'mean': self.mean,
-            'std': self.std,
-            'order': (self.config.p, self.config.d, self.config.q),
-        }
-
+        cfg = self.config
+        if cfg.seasonal:
+            raise ValueError("Explicit seasonal order required for SARIMA")
+        order = (cfg.p, cfg.d, cfg.q)
+        self.result = ARIMA(np.asarray(series, dtype=float), order=order).fit()
+        if not self.result.mle_retvals.get("converged"):
+            raise ValueError("ARIMA optimisation did not converge")
         self.fitted = True
+        return {"model": "ARIMA", "order": order, "fitted": True, "aic": self.result.aic}
 
-        return {
-            'mean': self.mean,
-            'std': self.std,
-            'fitted': True,
-        }
-
-    def forecast(self, series: np.ndarray, steps: int = 1) -> dict:
-        """Generate forecast.
-
-        Args:
-            series: Historical prices
-            steps: Number of steps to forecast
-
-        Returns:
-            Forecast dictionary with predictions and uncertainty
-        """
-        if not self.fitted:
+    def forecast(self, series=None, steps: int = 1):
+        if series is not None:
             self.fit(series)
-
-        # Simple AR forecast using last value + mean reversion
-        last_value = series[-1]
-        forecasts = []
-
-        for i in range(steps):
-            # Mean reversion component
-            forecast = last_value + 0.1 * (self.mean - last_value)
-            forecasts.append(forecast)
-            last_value = forecast
-
-        # Confidence interval
-        forecast_array = np.array(forecasts)
-        std_error = self.std * np.sqrt(np.arange(1, steps + 1))
-        lower_bound = forecast_array - 1.96 * std_error
-        upper_bound = forecast_array + 1.96 * std_error
-
-        return {
-            'forecasts': forecast_array,
-            'lower_bound': lower_bound,
-            'upper_bound': upper_bound,
-            'mean': self.mean,
-            'std': self.std,
-        }
+        if not self.fitted or steps < 1:
+            raise ValueError("Fit first and supply a positive horizon")
+        result = self.result.get_forecast(steps)
+        if series is None:
+            return result.predicted_mean
+        bounds = result.conf_int()
+        return {"forecasts": result.predicted_mean, "lower_bound": bounds[:, 0],
+                "upper_bound": bounds[:, 1]}
 
 
 class GARCHModel:
-    """GARCH model for volatility forecasting.
-
-    Generalized Autoregressive Conditional Heteroskedasticity.
-    Models conditional variance (volatility clustering).
-    """
+    """Estimate conditional variance in percent units and return original units."""
 
     def __init__(self, config: GARCHConfig):
-        """Initialize GARCH model.
-
-        Args:
-            config: GARCH configuration
-        """
         self.config = config
         self.fitted = False
-        self.omega: Optional[float] = None
-        self.alpha: Optional[float] = None
-        self.beta: Optional[float] = None
-        self.long_run_variance: Optional[float] = None
 
     def fit(self, returns: np.ndarray) -> dict:
-        """Fit GARCH model to returns.
+        from arch import arch_model
 
-        Args:
-            returns: Log returns (not prices)
-
-        Returns:
-            Fit statistics
-        """
-        # Ensure we have returns, not prices
-        if np.mean(returns) > 1:
-            logger.warning("GARCH fit: Input appears to be prices not returns")
-            returns = np.diff(np.log(returns))
-
-        # Simple GARCH(1,1) estimation
-        mean_return = np.mean(returns)
-        centered_returns = returns - mean_return
-        residuals_sq = centered_returns ** 2
-
-        # Initial variance
-        sigma2_initial = np.var(returns)
-
-        # Simplified estimation using method of moments
-        self.alpha = self.config.alpha  # Weight on past residuals
-        self.beta = self.config.beta  # Weight on past variance
-        self.omega = (1 - self.alpha - self.beta) * sigma2_initial
-
-        # Long-run variance
-        self.long_run_variance = (
-            self.omega / (1 - self.alpha - self.beta)
-            if (1 - self.alpha - self.beta) > 0
-            else sigma2_initial
-        )
-
+        data = np.asarray(returns, dtype=float)
+        if not np.isfinite(data).all() or data.size < 20 or np.std(data) == 0:
+            raise ValueError("Insufficient variation or invalid returns")
+        self.result = arch_model(data * 100, p=self.config.p, q=self.config.q,
+                                 rescale=False).fit(disp="off")
+        if self.result.convergence_flag:
+            raise ValueError("GARCH optimisation did not converge")
         self.fitted = True
+        return {"model": "GARCH", "fitted": True, "parameters": self.result.params.to_dict()}
 
-        return {
-            'omega': self.omega,
-            'alpha': self.alpha,
-            'beta': self.beta,
-            'long_run_variance': self.long_run_variance,
-            'fitted': True,
-        }
+    def forecast_variance(self, steps: int = 1) -> np.ndarray:
+        if not self.fitted or steps < 1:
+            raise ValueError("Fit first and supply a positive horizon")
+        return self.result.forecast(horizon=steps).variance.values[-1] / 10000
 
     def forecast_volatility(self, returns: np.ndarray, steps: int = 1) -> dict:
-        """Forecast conditional volatility.
+        self.fit(returns)
+        vol = np.sqrt(self.forecast_variance(steps))
+        return {"volatility_forecast": vol, "mean_volatility": float(vol.mean())}
 
-        Args:
-            returns: Historical returns
-            steps: Number of steps to forecast
 
-        Returns:
-            Volatility forecast with confidence intervals
-        """
-        if not self.fitted:
-            self.fit(returns)
-
-        # Last residual squared
-        last_return = returns[-1]
-        last_residual_sq = last_return ** 2
-
-        # Initialize first variance forecast
-        variance = self.omega + self.alpha * last_residual_sq + self.beta * np.var(returns)
-
-        volatilities = []
-        for _ in range(steps):
-            # GARCH equation
-            variance = (
-                self.omega
-                + self.alpha * last_residual_sq
-                + self.beta * variance
-            )
-            volatilities.append(np.sqrt(variance))
-
-        volatility_array = np.array(volatilities)
-
-        return {
-            'volatility_forecast': volatility_array,
-            'mean_volatility': np.mean(volatility_array),
-            'std_volatility': np.std(volatility_array),
-        }
+@dataclass
+class ESConfig:
+    alpha: float = 0.3
+    gamma: float = 0.1
 
 
 class ExponentialSmoothingModel:
@@ -254,6 +151,9 @@ class ExponentialSmoothingModel:
             beta: Trend smoothing parameter (0-1)
             gamma: Seasonal smoothing parameter (0-1)
         """
+        self.vector_output = isinstance(alpha, ESConfig)
+        if self.vector_output:
+            alpha, beta = alpha.alpha, alpha.gamma
         self.alpha = alpha
         self.beta = beta
         self.gamma = gamma
@@ -305,6 +205,8 @@ class ExponentialSmoothingModel:
             forecasts.append(forecast)
 
         forecast_array = np.array(forecasts)
+        if self.vector_output:
+            return forecast_array
         # Wider confidence bands for longer horizons
         uncertainty = np.sqrt(np.arange(1, steps + 1)) * 0.02
         lower = forecast_array * (1 - uncertainty)
@@ -335,7 +237,6 @@ def fit_statistical_models(
     # ARIMA
     try:
         arima = ARIMAModel(ARIMAConfig(p=1, d=1, q=1))
-        arima.fit(prices)
         arima_forecast = arima.forecast(prices, steps=5)
         results['arima'] = {
             'forecasts': arima_forecast['forecasts'].tolist(),
@@ -351,7 +252,6 @@ def fit_statistical_models(
         if returns is None:
             returns = np.diff(np.log(prices))
         garch = GARCHModel(GARCHConfig())
-        garch.fit(returns)
         garch_forecast = garch.forecast_volatility(returns, steps=5)
         results['garch'] = {
             'volatility': garch_forecast['volatility_forecast'].tolist(),

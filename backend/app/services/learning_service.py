@@ -9,7 +9,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.indian import now_utc
+from app.core.config import DataMode, settings
+from app.core.indian import IST, now_utc
 from app.models.forecast import Forecast, ForecastOutcome
 from app.models.market import Instrument
 from app.providers.registry import get_registry
@@ -21,18 +22,46 @@ def _class_for_return(value: float, neutral_band: float) -> str:
     return "up" if value > 0 else "down"
 
 
+def same_mode(provenance: dict) -> bool:
+    # Unlabelled historic records are confined to the isolated demo database.
+    if settings.data_mode == DataMode.DEMO:
+        return not provenance or provenance.get("mode") == "DEMO"
+    return (
+        provenance.get("mode") in {"LIVE", "DELAYED"}
+        and provenance.get("licence") != "fixture"
+        and provenance.get("collection_mode", provenance.get("mode")) == settings.data_mode.value
+    )
+
+
+def matured_session(bars, anchor, created, horizon, now):
+    """Do not resolve an unfinished session or substitute a shorter horizon."""
+    from datetime import time
+
+    ordered = sorted(bars, key=lambda bar: bar.bar_date)
+    eligible = [bar for bar in ordered if bar.bar_date > anchor]
+    if len({bar.bar_date for bar in eligible}) != len(eligible) or len(eligible) < horizon:
+        return None
+    target = eligible[horizon - 1]
+    close = datetime.combine(target.bar_date, time(15, 30), tzinfo=IST)
+    if not created < close <= now:
+        return None
+    return target
+
+
 def evaluate_expired_forecasts(db: Session) -> dict[str, Any]:
     """Evaluate stored forecasts once each and persist their realised outcomes."""
     now = now_utc()
     pending = db.scalars(
-        select(Forecast)
-        .where(Forecast.expires_at <= now)
-        .where(~Forecast.id.in_(select(ForecastOutcome.forecast_id)))
+        select(Forecast).where(Forecast.expires_at <= now).where(~Forecast.id.in_(select(ForecastOutcome.forecast_id)))
     ).all()
 
     evaluated = 0
     skipped = 0
+    cache = {}
     for forecast in pending:
+        if not same_mode(forecast.provenance):
+            skipped += 1
+            continue
         instrument = db.get(Instrument, forecast.instrument_id)
         if not instrument:
             skipped += 1
@@ -44,17 +73,29 @@ def evaluate_expired_forecasts(db: Session) -> dict[str, Any]:
             skipped += 1
             continue
 
-        start = forecast.created_at.date()
-        series = get_registry().historical.get_bars(instrument.symbol, start=start, end=date.today())
-        if not series or len(series.bars) < 2:
+        anchor = explanation.get("learning", {}).get("base_session")
+        if not anchor or base_close <= 0:
             skipped += 1
             continue
-
-        target = forecast.created_at.date() + timedelta(days=max(1, {"1d": 1, "5d": 5, "20d": 20}[forecast.horizon]))
-        actual_bar = next(
-            (bar for bar in series.bars if bar.bar_date >= target),
-            series.bars[-1],
+        start = date.fromisoformat(anchor)
+        key = (instrument.symbol, start)
+        if key not in cache:
+            cache[key] = get_registry().historical.get_bars(
+                instrument.symbol, start=start, end=now.astimezone(IST).date()
+            )
+        series = cache[key]
+        if (
+            not series
+            or series.provenance.mode.value != forecast.provenance.get("mode")
+            or series.provenance.provider_name != forecast.provenance.get("provider_name")
+        ):
+            skipped += 1
+            continue
+        actual_bar = matured_session(
+            series.bars, start, forecast.created_at, {"1d": 1, "5d": 5, "20d": 20}[forecast.horizon], now
         )
+        if actual_bar is None:
+            continue
         realised_return = actual_bar.close / float(base_close) - 1.0
         band = {"1d": 0.005, "5d": 0.015, "20d": 0.03}[forecast.horizon]
         actual_direction = _class_for_return(realised_return, band)
@@ -94,11 +135,11 @@ def learning_status(db: Session, symbol: str | None = None, horizon: str | None 
         instrument_ids = [instrument.id for instrument in instruments]
 
     forecasts = select(Forecast)
-    if instrument_ids:
+    if instrument_ids is not None:
         forecasts = forecasts.where(Forecast.instrument_id.in_(instrument_ids))
     if horizon:
         forecasts = forecasts.where(Forecast.horizon == horizon)
-    forecast_rows = db.scalars(forecasts).all()
+    forecast_rows = [row for row in db.scalars(forecasts) if same_mode(row.provenance)]
     forecast_ids = [forecast.id for forecast in forecast_rows]
     if not forecast_ids:
         return _empty_learning_status(symbol, horizon)
@@ -115,6 +156,12 @@ def learning_status(db: Session, symbol: str | None = None, horizon: str | None 
     total = len(scored)
     accuracy = correct / total if total else None
 
+    interval_errors = [
+        (f.return_low <= o.realized_return <= f.return_high, f.return_high - f.return_low)
+        for o in outcomes
+        for f in (by_forecast[o.forecast_id],)
+        if o.realized_return is not None and f.return_low is not None and f.return_high is not None
+    ]
     brier_values: list[float] = []
     calibration_bins: list[dict[str, Any]] = []
     bins: dict[int, list[tuple[float, int]]] = {index: [] for index in range(10)}
@@ -128,10 +175,7 @@ def learning_status(db: Session, symbol: str | None = None, horizon: str | None 
         ]
         actual_one_hot = [1.0 if index == actual_index else 0.0 for index in range(3)]
         brier_values.append(
-            sum(
-                (predicted - actual) ** 2
-                for predicted, actual in zip(probabilities, actual_one_hot, strict=True)
-            )
+            sum((predicted - actual) ** 2 for predicted, actual in zip(probabilities, actual_one_hot, strict=True))
         )
         predicted = max(probabilities)
         confidence_bin = min(9, int(predicted * 10))
@@ -177,6 +221,11 @@ def learning_status(db: Session, symbol: str | None = None, horizon: str | None 
         "accuracy_percent": round(accuracy * 100, 1) if accuracy is not None else None,
         "brier_score": round(sum(brier_values) / len(brier_values), 6) if brier_values else None,
         "calibration_bins": calibration_bins,
+        "interval_observations": len(interval_errors),
+        "interval_coverage": sum(hit for hit, _ in interval_errors) / len(interval_errors) if interval_errors else None,
+        "interval_mean_width": sum(width for _, width in interval_errors) / len(interval_errors)
+        if interval_errors
+        else None,
         "recent_outcomes": recent,
         "learning_method": (
             "Measured realised close-to-close outcomes update rolling empirical-class calibration "
@@ -227,9 +276,13 @@ def apply_empirical_learning(
         .where(Forecast.horizon == horizon)
         .order_by(Forecast.created_at.desc())
     ).all()
+    forecasts = [row for row in forecasts if same_mode(row.provenance)]
     outcomes = db.scalars(
         select(ForecastOutcome)
         .where(ForecastOutcome.forecast_id.in_([forecast.id for forecast in forecasts]))
+        .where(ForecastOutcome.correct.is_not(None))
+        .order_by(ForecastOutcome.evaluated_at.desc())
+        .limit(252)
     ).all()
     by_forecast = {forecast.id: forecast for forecast in forecasts}
     counts = Counter(
@@ -287,12 +340,29 @@ def persist_prediction(db: Session, symbol: str, result: dict[str, Any]) -> Fore
         expires = datetime.fromisoformat(expires_at) if expires_at else now_utc() + timedelta(days=1)
     except ValueError:
         expires = now_utc() + timedelta(days=1)
-    explanation = result.get("explanation") or {}
+    explanation = dict(result.get("explanation") or {})
     explanation["learning"] = {
+        "base_session": result.get("latest_bar_date"),
         "base_close": result.get("latest_close", result.get("price")),
         "blend_applied": (result.get("learning") or {}).get("blend_applied", False),
         "empirical_prior": (result.get("learning") or {}).get("empirical_prior"),
     }
+    if not probabilities or not result.get("latest_bar_date"):
+        return None
+    # Repeated page views must not give the same session extra learning weight.
+    previous = db.scalars(
+        select(Forecast).where(
+            Forecast.instrument_id == instrument.id,
+            Forecast.horizon == result.get("horizon", "1d"),
+            Forecast.created_at >= now_utc() - timedelta(days=10),
+        )
+    )
+    for existing in previous:
+        if (
+            same_mode(existing.provenance)
+            and (existing.explanation or {}).get("learning", {}).get("base_session") == result["latest_bar_date"]
+        ):
+            return existing
     row = Forecast(
         instrument_id=instrument.id,
         horizon=result.get("horizon", "1d"),
@@ -308,7 +378,7 @@ def persist_prediction(db: Session, symbol: str, result: dict[str, Any]) -> Fore
         scenarios=result.get("scenarios") or {},
         model_confidence=result.get("model_confidence") or 0.0,
         data_quality_score=result.get("data_quality_score") or 0.0,
-        abstained=result.get("abstained", True),
+        abstained=result.get("abstained_before_learning", result.get("abstained", True)),
         abstain_reasons=result.get("abstain_reasons") or [],
         explanation=explanation,
         invalidation_conditions=result.get("invalidation_conditions") or [],
@@ -316,7 +386,7 @@ def persist_prediction(db: Session, symbol: str, result: dict[str, Any]) -> Fore
         disclaimer=result.get("disclaimer", ""),
         created_at=now_utc(),
         expires_at=expires,
-        provenance=result.get("provenance") or {},
+        provenance={**(result.get("provenance") or {}), "collection_mode": settings.data_mode.value},
     )
     db.add(row)
     db.commit()

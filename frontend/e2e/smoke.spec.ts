@@ -166,9 +166,57 @@ test('Forecast Lab shows cross-asset opening outlook and confidence scale', asyn
   await page.getByRole('link', { name: 'Forecast Lab', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: 'Forecast Lab' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Transparent self-learning performance' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Forecast quality' })).toBeVisible();
   await expect(page.getByText('66.7%')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Next-session market outlook' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Next-session outlook' })).toBeVisible();
   await expect(page.getByText('positive open', { exact: true })).toBeVisible();
   await expect(page.getByText('8.7 / 10')).toBeVisible();
+});
+
+test('Forecast Lab separates demo coverage from broker options', async ({ page }) => {
+  test.skip(process.env.LOCAL_SMOKE !== '1', 'Requires the disposable demo server');
+  await page.goto('/login');
+  await page.getByLabel('Email').fill(DEMO_EMAIL);
+  await page.getByLabel('Password', { exact: true }).fill(DEMO_PASSWORD);
+  await page.getByRole('button', { name: /sign in/i }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.getByRole('link', { name: 'Forecast Lab', exact: true }).click();
+  await expect(page.getByText(/DEMO · Staged daily history/)).toBeVisible({ timeout: 15000 });
+  await page.getByText(/Upstox option chain/).click();
+  await page.getByLabel('Contract expiry').fill('2027-01-28');
+  await page.getByRole('button', { name: 'Fetch chain' }).click();
+  await expect(page.getByText(/Chain unavailable/)).toBeVisible();
+});
+
+test('Research desk indexes a private filing and checks ranking availability', async ({ page }) => {
+  test.skip(process.env.LOCAL_SMOKE !== '1', 'Disposable database only');
+  await page.goto('/login');
+  await page.getByLabel('Email').fill(DEMO_EMAIL);
+  await page.getByLabel('Password', { exact: true }).fill(DEMO_PASSWORD);
+  await page.getByRole('button', { name: /sign in/i }).click();
+  await page.getByRole('link', { name: 'Forecast Lab', exact: true }).click();
+  await page.getByText(/Research desk/).click();
+  await expect(page.getByText(/No published observations/)).toBeVisible();
+  await page.route('**/intelligence/reference**', route=>route.fulfill({json:{
+    source:'Test feed',symbol:'TEST',rows:[{date:'2024-01-01',close:123}],actions:[]}}));
+  await page.getByText(/Public history ·/).click();
+  await page.getByRole('button',{name:'Fetch public history'}).click();
+  await expect(page.getByText(/Test feed · TEST/)).toBeVisible();
+  await page.getByRole('tab', {name:'Private filings'}).click();
+  await expect(page.getByLabel('Hindi financial headline')).toBeVisible();
+  await page.locator('input[type=file]').first().setInputFiles({
+    name: 'annual.txt', mimeType: 'text/plain', buffer: Buffer.from('Operating margin improved in the test period.')
+  });
+  await page.getByLabel('Source reference').fill('Browser fixture');
+  await page.getByLabel('Publication time').fill('2024-01-01T09:00');
+  await page.getByRole('button',{name:'Index filing'}).click();
+  await expect(page.getByText(/Filing indexed/)).toBeVisible();
+  await page.getByLabel('Search your filings').fill('margin');
+  await page.getByRole('button',{name:'Find passages'}).click();
+  await expect(page.getByText(/Browser fixture/)).toBeVisible();
+  await page.getByRole('tab',{name:'Stock rankings'}).click();
+  await expect(page.getByText(/No ranking experiments/)).toBeVisible();
+  await page.getByRole('tab',{name:'Open data results'}).click();
+  await expect(page.getByText(/Historical research across India/)).toBeVisible();
+  await expect(page.getByText(/OECD Financial market|No audited training run/)).toBeVisible();
 });

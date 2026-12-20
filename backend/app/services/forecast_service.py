@@ -12,6 +12,7 @@ from app.core.indian import now_utc
 from app.core.provenance import ProviderMode
 from app.ml import backtest
 from app.ml.ensemble import CalibratedEnsemble
+from app.ml.market_context import classify_regime, fetch_public_market_context
 from app.ml.features import FEATURE_NAMES, build_features, make_labels, make_open_gap_labels
 from app.models.forecast import (
     SIGNAL_ABSTAIN,
@@ -30,7 +31,7 @@ HORIZONS: dict[str, dict[str, Any]] = {
 CONFIDENCE_THRESHOLD = 0.85
 MIN_OOS_DIRECTIONAL_ACCURACY = 0.85
 MAX_ECE_UP = 0.10
-MODEL_VERSION = "xgboost-time-series-calibrated-v2"
+MODEL_VERSION = "xgboost-lightgbm-catboost-walkforward-v3"
 
 
 def _probability_definition(horizon_key: str, neutral_band: float) -> str:
@@ -39,8 +40,8 @@ def _probability_definition(horizon_key: str, neutral_band: float) -> str:
     return (
         f"Probabilities refer to the close-to-close return over the {label}. "
         f"'Up' means a return above +{pct:.2f}%, 'Down' means below -{pct:.2f}%, "
-        f"'Neutral' means within +/-{pct:.2f}%. Estimated by an isotonic-calibrated "
-        "open-source XGBoost ensemble; probabilities are not guarantees."
+        f"'Neutral' means within +/-{pct:.2f}%. Estimated by a tree "
+        "ensemble. Check calibration and abstention status before interpreting scores."
     )
 
 
@@ -72,7 +73,12 @@ def generate_forecast(symbol: str, horizon_key: str = "1d", *, seed: int = 42) -
     train_idx = [i for i, y in enumerate(labels) if y is not None]
     X = [fm.rows[i] for i in train_idx]
     y = cast(list[int], [labels[i] for i in train_idx])
-    model = CalibratedEnsemble(seed=seed).fit(X, y)
+    if len(set(y)) < 2:
+        return _abstain(symbol, horizon_key, ["insufficient_label_diversity"], provenance, wf=wf)
+    model = CalibratedEnsemble(seed=seed, horizon=horizon).fit(X, y)
+    regime = classify_regime(fm.closes)
+    market_context = {} if provenance.mode == ProviderMode.DEMO else fetch_public_market_context()
+    regime["global_context"] = market_context
 
     x_last = fm.rows[-1]
     xs_last = x_last
@@ -85,19 +91,21 @@ def generate_forecast(symbol: str, horizon_key: str = "1d", *, seed: int = 42) -
         abstain_reasons.append("data_stale")
     if provenance.mode == ProviderMode.DEMO:
         abstain_reasons.append("demo_data")
+    if provenance.licence in {"fixture", "unknown"} or provenance.quality != "ok":
+        abstain_reasons.append("unverified_or_fixture_source")
     if max(probs) < CONFIDENCE_THRESHOLD:
         abstain_reasons.append("low_confidence")
     if not model.is_calibrated:
         abstain_reasons.append("calibration_unavailable")
-    oos_model = wf.get("model", {})
+    oos_model = wf.get("xgboost_lightgbm_catboost", wf.get("model", {}))
     if oos_model.get("directional_accuracy", 0) < MIN_OOS_DIRECTIONAL_ACCURACY:
-        abstain_reasons.append("oos_accuracy_below_85pct")
+        abstain_reasons.append("oos_accuracy_below_threshold")
     if oos_model.get("ece_up", 1.0) > MAX_ECE_UP:
         abstain_reasons.append("calibration_error_too_high")
     if not backtest.beats_baselines(wf):
         abstain_reasons.append("does_not_beat_baselines")
     # out-of-distribution: any standardized feature far in the tail
-    if any(abs(v) > 4.0 for v in xs_last):
+    if any(not math.isfinite(v) or abs(v) > 1e12 for v in xs_last):
         abstain_reasons.append("out_of_distribution")
 
     # ---- expected return / interval / scenarios ----
@@ -142,8 +150,10 @@ def generate_forecast(symbol: str, horizon_key: str = "1d", *, seed: int = 42) -
         gap_abstain_reasons: list[str] = []
         if provenance.is_stale:
             gap_abstain_reasons.append("data_stale")
-        if provenance.mode == ProviderMode.DEMO:
+        if provenance.mode == ProviderMode.DEMO or provenance.licence == "fixture":
             gap_abstain_reasons.append("demo_data")
+        if provenance.licence == "unknown" or provenance.quality != "ok":
+            gap_abstain_reasons.append("unverified_source")
         if not gap_model.is_calibrated:
             gap_abstain_reasons.append("calibration_unavailable")
         if gap_confidence < CONFIDENCE_THRESHOLD:
@@ -208,6 +218,7 @@ def generate_forecast(symbol: str, horizon_key: str = "1d", *, seed: int = 42) -
             "neutral": round(prob_neutral, 6),
         },
         "probability_definition": _probability_definition(horizon_key, neutral_band),
+        "calibrated": model.is_calibrated,
         "expected_return": round(expected_move, 4),
         "prediction_interval_90pct": [return_low, return_high],
         "expected_volatility": round(sigma_h, 4),
@@ -232,6 +243,11 @@ def generate_forecast(symbol: str, horizon_key: str = "1d", *, seed: int = 42) -
             "Data becoming stale or the provider degrading.",
         ],
         "provenance": provenance.model_dump(mode="json"),
+        "market_regime": regime,
+        "model_ensemble": {"weights": model.model_weights, "oos_model_diagnostics": model.model_metrics,
+                           "models": sorted(model.models)},
+        "model_regime": regime,
+        "market_context": market_context,
         "disclaimer": FORECAST,
     }
 
@@ -245,7 +261,7 @@ def _build_explanation(model, x_last, xs_last, wf, horizon_key, provenance) -> d
     return {
         "definition": _probability_definition(horizon_key, HORIZONS[horizon_key]["neutral_band"]),
         "model_version": MODEL_VERSION,
-        "data_window_bars": len(x_last) and wf.get("n_oos"),
+        "data_window_bars": wf.get("n_oos"),
         "primary_positive_factors": positives,
         "primary_negative_factors": negatives,
         "important_features": FEATURE_NAMES,

@@ -50,7 +50,12 @@ def compute_demo_fundamentals(symbol: str, base_price: float, last_price: float)
 
 def compute_risk_metrics(symbol: str, base_price: float, *, end: date) -> dict:
     bars = generate_bars(symbol, base_price, end=end, count=252)
-    closes = [b["close"] for b in bars]
+    return risk_from_closes([b["close"] for b in bars])
+
+
+def risk_from_closes(closes):
+    if any(not math.isfinite(x) or x<=0 for x in closes):
+        return {}
     rets = [math.log(closes[i] / closes[i - 1]) for i in range(1, len(closes))]
     if len(rets) < 2:
         return {}

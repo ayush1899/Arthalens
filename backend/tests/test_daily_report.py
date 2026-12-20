@@ -35,6 +35,7 @@ def test_daily_report_covers_supported_asset_classes_and_summarizes_forecasts(mo
     report = daily_report_service.generate_daily_report()
 
     assert report["coverage"]["supported_assets"] == 3
+    assert report["coverage"]["market_context_sources_available"] == 0
     assert report["coverage"]["covered_equities"] == 1
     assert report["coverage"]["covered_indices"] == 1
     assert report["coverage"]["covered_metals"] == 1
@@ -127,3 +128,17 @@ def test_empirical_learning_blend_requires_20_scored_outcomes(db):
     assert learned["learning"]["blend_applied"] is True
     assert learned["learning"]["empirical_prior"]["up"] == 1.0
     assert learned["probabilities"]["up"] > 0.7
+
+
+def test_non_demo_report_requires_verified_membership(tmp_path, monkeypatch):
+    from app.core.config import DataMode, settings
+    from app.providers.open_sources import BrokerMarketDataProvider
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(settings, "data_mode", DataMode.DELAYED)
+    monkeypatch.setattr(settings, "report_universe", "NIFTY50")
+    monkeypatch.setattr(settings, "report_symbols", "")
+    monkeypatch.setattr(BrokerMarketDataProvider, "_load_instruments", lambda: {"ABC": "NSE_EQ|INE000000001"})
+    assert daily_report_service._universe() == []
+    monkeypatch.setattr(settings, "report_symbols", "ABC")
+    assert daily_report_service._universe()[0]["symbol"] == "ABC"

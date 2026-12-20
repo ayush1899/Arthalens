@@ -21,7 +21,7 @@ from app.models.forecast import ModelDefinition, ModelMetric, ModelVersion
 from app.models.market import MarketCalendar
 from app.models.ops import IngestionRun, ProviderHealth
 from app.models.user import FeatureFlag, User, UserPreference
-from app.providers.registry import get_registry
+from app.providers.registry import DisconnectedProvider, get_registry
 from app.services import catalog, news_service
 from app.services.auth_service import ensure_roles, get_user_by_email
 from app.services.forecast_service import HORIZONS
@@ -57,6 +57,8 @@ def seed_users(db) -> None:
 
 def seed_fd_products(db) -> None:
     if db.scalar(select(func.count()).select_from(FDProduct)):
+        return
+    if isinstance(get_registry().fd, DisconnectedProvider):
         return
     for p in get_registry().fd.get_products():
         db.add(
@@ -224,21 +226,24 @@ def seed_news(db) -> None:
 
 
 def main() -> None:
+    from app.core.config import settings, DataMode
+
     configure_logging()
     with SessionLocal() as db:
         catalog.seed_exchanges_and_instruments(db)
         db.commit()
-        seed_users(db)
-        seed_fd_products(db)
+        if settings.data_mode == DataMode.DEMO and not settings.is_production:
+            seed_users(db)
+            seed_fd_products(db)
+        else:
+            ensure_roles(db)
+            db.commit()
         seed_provider_health(db)
         seed_calendar(db)
         seed_feature_flags(db)
         seed_model_registry(db)
         seed_news(db)
     log.info("seed_complete")
-    print("Seed complete. Demo logins:")
-    for email, password, _, roles in DEMO_USERS:
-        print(f"  {email} / {password}  (roles: {', '.join(roles)})")
 
 
 if __name__ == "__main__":

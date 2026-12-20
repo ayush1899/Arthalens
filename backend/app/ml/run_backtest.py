@@ -33,6 +33,7 @@ def main() -> None:
         raise SystemExit(f"No data for {symbol}")
     fm = build_features([b.model_dump() for b in series.bars])
     result = backtest.walk_forward(fm, horizon=cfg["steps"], neutral_band=cfg["neutral_band"], seed=seed)
+    result["provenance"] = series.provenance.model_dump(mode="json")
     result["config_hash"] = backtest.config_hash(
         {"symbol": symbol.upper(), "horizon": horizon, "seed": seed, "band": cfg["neutral_band"]}
     )

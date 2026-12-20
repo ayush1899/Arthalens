@@ -63,9 +63,7 @@ class XGBoostModel:
         try:
             import xgboost as xgb
         except ImportError:
-            logger.warning("XGBoost not installed, returning mock results")
-            self.trained = True
-            return {'fitted': True, 'n_features': X_train.shape[1], 'n_samples': len(X_train)}
+            raise
 
         try:
             self.model = xgb.XGBClassifier(**self.params)
@@ -73,7 +71,7 @@ class XGBoostModel:
             fit_kwargs = {}
             if X_valid is not None and y_valid is not None:
                 fit_kwargs['eval_set'] = [(X_valid, y_valid)]
-                fit_kwargs['early_stopping_rounds'] = early_stopping_rounds
+                self.model.set_params(early_stopping_rounds=early_stopping_rounds)
                 fit_kwargs['verbose'] = False
 
             self.model.fit(X_train, y_train, **fit_kwargs)
@@ -85,6 +83,7 @@ class XGBoostModel:
 
             self.trained = True
             result = {
+                'status': 'success',
                 'fitted': True,
                 'n_features': X_train.shape[1],
                 'n_samples': len(X_train),
@@ -109,15 +108,14 @@ class XGBoostModel:
             Probabilities for positive class
         """
         if not self.trained or self.model is None:
-            logger.warning("Model not trained, returning random predictions")
-            return np.random.uniform(0, 1, len(X))
+            raise RuntimeError("Classifier unavailable or not fitted")
 
         try:
             probs = self.model.predict_proba(X)
-            return probs[:, 1]  # Positive class probability
+            return probs if probs.shape[1] > 2 else probs[:, 1]  # Positive class probability
         except Exception as e:
             logger.error(f"XGBoost prediction failed: {e}")
-            return np.random.uniform(0, 1, len(X))
+            raise
 
     def get_feature_importance(self, top_k: int = 10) -> Dict[int, float]:
         """Get top K important features.
@@ -191,9 +189,7 @@ class LightGBMModel:
         try:
             import lightgbm as lgb
         except ImportError:
-            logger.warning("LightGBM not installed, returning mock results")
-            self.trained = True
-            return {'fitted': True, 'n_features': X_train.shape[1], 'n_samples': len(X_train)}
+            raise
 
         try:
             self.model = lgb.LGBMClassifier(**self.params)
@@ -211,6 +207,7 @@ class LightGBMModel:
 
             self.trained = True
             return {
+                'status': 'success',
                 'fitted': True,
                 'n_features': X_train.shape[1],
                 'n_samples': len(X_train),
@@ -230,15 +227,14 @@ class LightGBMModel:
             Probabilities for positive class
         """
         if not self.trained or self.model is None:
-            logger.warning("Model not trained, returning random predictions")
-            return np.random.uniform(0, 1, len(X))
+            raise RuntimeError("Classifier unavailable or not fitted")
 
         try:
             probs = self.model.predict_proba(X)
-            return probs[:, 1]
+            return probs if probs.shape[1] > 2 else probs[:, 1]
         except Exception as e:
             logger.error(f"LightGBM prediction failed: {e}")
-            return np.random.uniform(0, 1, len(X))
+            raise
 
     def get_feature_importance(self, top_k: int = 10) -> Dict[int, float]:
         """Get top K important features.
@@ -307,9 +303,7 @@ class CatBoostModel:
         try:
             from catboost import CatBoostClassifier
         except ImportError:
-            logger.warning("CatBoost not installed, returning mock results")
-            self.trained = True
-            return {'fitted': True, 'n_features': X_train.shape[1], 'n_samples': len(X_train)}
+            raise
 
         try:
             self.model = CatBoostClassifier(**self.params)
@@ -321,6 +315,7 @@ class CatBoostModel:
 
             self.trained = True
             return {
+                'status': 'success',
                 'fitted': True,
                 'n_features': X_train.shape[1],
                 'n_samples': len(X_train),
@@ -340,15 +335,14 @@ class CatBoostModel:
             Probabilities for positive class
         """
         if not self.trained or self.model is None:
-            logger.warning("Model not trained, returning random predictions")
-            return np.random.uniform(0, 1, len(X))
+            raise RuntimeError("Classifier unavailable or not fitted")
 
         try:
             probs = self.model.predict_proba(X)
-            return probs[:, 1]
+            return probs if probs.shape[1] > 2 else probs[:, 1]
         except Exception as e:
             logger.error(f"CatBoost prediction failed: {e}")
-            return np.random.uniform(0, 1, len(X))
+            raise
 
     def get_feature_importance(self, top_k: int = 10) -> Dict[int, float]:
         """Get top K important features.
@@ -417,9 +411,7 @@ class RandomForestModel:
         try:
             from sklearn.ensemble import RandomForestClassifier
         except ImportError:
-            logger.warning("scikit-learn not installed")
-            self.trained = True
-            return {'fitted': True, 'n_features': X_train.shape[1], 'n_samples': len(X_train)}
+            raise
 
         try:
             self.model = RandomForestClassifier(**self.params)
@@ -431,6 +423,7 @@ class RandomForestModel:
 
             self.trained = True
             return {
+                'status': 'success',
                 'fitted': True,
                 'n_features': X_train.shape[1],
                 'n_samples': len(X_train),
@@ -450,15 +443,14 @@ class RandomForestModel:
             Probabilities for positive class
         """
         if not self.trained or self.model is None:
-            logger.warning("Model not trained, returning random predictions")
-            return np.random.uniform(0, 1, len(X))
+            raise RuntimeError("Classifier unavailable or not fitted")
 
         try:
             probs = self.model.predict_proba(X)
-            return probs[:, 1]
+            return probs if probs.shape[1] > 2 else probs[:, 1]
         except Exception as e:
             logger.error(f"Random Forest prediction failed: {e}")
-            return np.random.uniform(0, 1, len(X))
+            raise
 
     def get_feature_importance(self, top_k: int = 10) -> Dict[int, float]:
         """Get top K important features.

@@ -475,3 +475,27 @@ def build_advanced_features(
 
     return features
 
+
+
+class AdvancedIndicatorBuilder:
+    """Causal features with a 20-session warm-up, retaining the source index."""
+
+    def build_all(self, prices):
+        import pandas as pd
+
+        if not prices.index.is_monotonic_increasing or prices.index.has_duplicates:
+            raise ValueError("Expected strictly increasing prices")
+        close = prices["close"].astype(float)
+        if not np.isfinite(close).all() or (close <= 0).any():
+            raise ValueError("Invalid closing prices")
+        returns = np.log(close).diff()
+        volume = prices["volume"].astype(float)
+        return pd.DataFrame({
+            "return_1": returns,
+            "momentum_20": close.pct_change(20),
+            "volatility_20": returns.rolling(20).std(),
+            "sma_gap": close / close.rolling(20).mean() - 1,
+            "volume_ratio": volume / volume.rolling(20).mean().replace(0, np.nan),
+            "drawdown": close / close.rolling(20).max() - 1,
+            "downside_risk": returns.clip(upper=0).pow(2).rolling(20).mean().pow(0.5),
+        }, index=prices.index)

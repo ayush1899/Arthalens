@@ -23,7 +23,7 @@ class OrderRequest(BaseModel):
     exchange: str = "NSE"
     side: str = Field(pattern="^(buy|sell)$")
     order_type: str = Field(pattern="^(market|limit)$")
-    quantity: float = Field(gt=0)
+    quantity: float = Field(gt=0, le=1e12, allow_inf_nan=False)
     limit_price: float | None = Field(default=None, gt=0)
     journal_note: str = ""
     enforce_market_hours: bool = True
@@ -31,8 +31,8 @@ class OrderRequest(BaseModel):
 
 class ChargesPreviewRequest(BaseModel):
     side: str = Field(pattern="^(buy|sell)$")
-    quantity: float = Field(gt=0)
-    price: float = Field(gt=0)
+    quantity: float = Field(gt=0, le=1e12, allow_inf_nan=False)
+    price: float = Field(gt=0, le=1e12, allow_inf_nan=False)
 
 
 @router.get("/account")
@@ -92,6 +92,7 @@ def _order_out(o: PaperOrder) -> dict:
     return {
         "id": o.id,
         "symbol": o.symbol,
+        "exchange": o.exchange,
         "side": o.side,
         "order_type": o.order_type,
         "quantity": float(o.quantity),
@@ -105,3 +106,8 @@ def _order_out(o: PaperOrder) -> dict:
         "journal_note": o.journal_note,
         "created_at": o.created_at.isoformat() if o.created_at else None,
     }
+
+
+@router.get("/reconciliation")
+def reconciliation(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
+    return paper_service.reconcile(db, user)

@@ -50,6 +50,7 @@ class Settings(BaseSettings):
 
     # Data mode
     data_mode: DataMode = DataMode.DELAYED
+    report_timezone: str = "Asia/Kolkata"
 
     # Security
     jwt_secret: str = "dev-only-change-me-please-0123456789abcdef0123456789abcdef"
@@ -87,6 +88,10 @@ class Settings(BaseSettings):
     broker_name: str = ""
     broker_api_key: str = ""
     broker_api_secret: str = ""
+    broker_access_token: str = ""
+    broker_ws_url: str = "wss://api.upstox.com/v3/feed/market-data-feed"
+    broker_instrument_key: str = ""
+    # Path to local JSON mapping symbols to broker instrument keys.
     news_api_base: str = ""
     news_api_key: str = ""
     bullion_api_base: str = ""
@@ -95,6 +100,12 @@ class Settings(BaseSettings):
     open_market_cache_minutes: int = 5
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "arthalens-market"
+    # NIFTY50 or ALL. Broker mode uses the local symbol-to-instrument JSON map.
+    report_universe: str = "NIFTY50"
+    report_symbols: str = ""
+    historical_years: int = 25
+    rank_mlflow: bool = False
+    rank_trials: int = 0
 
     @field_validator("cors_origins", mode="before")
     @classmethod
@@ -114,7 +125,12 @@ class Settings(BaseSettings):
     @property
     def live_market_configured(self) -> bool:
         """True only when LIVE mode is requested AND credentials are present."""
-        return self.data_mode == DataMode.LIVE and bool(self.nse_api_base and self.nse_api_key)
+        if self.data_mode != DataMode.LIVE or self.broker_name.lower() != "upstox":
+            return False
+        from pathlib import Path
+        from app.providers.upstox_auth import credential, DEFAULT_MASTER
+
+        return bool(credential()[0]) and Path(self.broker_instrument_key or DEFAULT_MASTER).is_file()
 
     @property
     def effective_data_mode(self) -> DataMode:

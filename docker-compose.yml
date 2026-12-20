@@ -7,8 +7,14 @@ x-backend-env: &backend-env
   BMA_PRODUCT_NAME: ${BMA_PRODUCT_NAME:-Bharat Market Advisor}
   BMA_ENVIRONMENT: ${BMA_ENVIRONMENT:-development}
   BMA_DATA_MODE: ${BMA_DATA_MODE:-DELAYED}
+  BMA_REPORT_UNIVERSE: ${BMA_REPORT_UNIVERSE:-NIFTY50}
   BMA_JWT_SECRET: ${BMA_JWT_SECRET:-dev-only-change-me-please-0123456789abcdef0123456789abcdef}
   BMA_DATABASE_URL: postgresql+psycopg://bma:${POSTGRES_PASSWORD:-bma}@postgres:5432/bma
+  BMA_RANK_MLFLOW: ${BMA_RANK_MLFLOW:-false}
+  BMA_RANK_TRIALS: ${BMA_RANK_TRIALS:-0}
+  BMA_BROKER_NAME: ${BMA_BROKER_NAME:-}
+  BMA_BROKER_ACCESS_TOKEN: ${BMA_BROKER_ACCESS_TOKEN:-}
+  BMA_BROKER_INSTRUMENT_KEY: ${BMA_BROKER_INSTRUMENT_KEY:-}
   BMA_REDIS_URL: redis://redis:6379/0
   BMA_CELERY_BROKER_URL: redis://redis:6379/1
   BMA_CELERY_RESULT_BACKEND: redis://redis:6379/2
@@ -18,7 +24,7 @@ x-backend-env: &backend-env
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     environment:
       POSTGRES_USER: bma
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bma}
@@ -46,6 +52,8 @@ services:
 
   backend:
     build: ./backend
+    volumes:
+      - analytics:/app/data
     environment:
       <<: *backend-env
       BMA_ROLE: api
@@ -61,6 +69,8 @@ services:
 
   worker:
     build: ./backend
+    volumes:
+      - analytics:/app/data
     environment:
       <<: *backend-env
       BMA_ROLE: worker
@@ -74,6 +84,8 @@ services:
 
   scheduler:
     build: ./backend
+    volumes:
+      - analytics:/app/data
     environment:
       <<: *backend-env
       BMA_ROLE: scheduler
@@ -128,6 +140,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  analytics:
   pgdata:
   redisdata:
   grafanadata:
