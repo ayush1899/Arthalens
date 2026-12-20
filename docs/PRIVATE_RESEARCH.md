@@ -134,3 +134,35 @@ The command verifies the prediction digest and anchor closes. Direction is
 scored after one session. Portfolio results need 22 subsequent opens for
 a 21-session holding period including liquidation. Null outcomes mean
 there is insufficient subsequent history. Keep the original snapshot.
+
+## Pooled signal evaluation
+
+From backend run `python -m scripts.pooled_audit --personal-only`. Add
+`--offline` to replay pooled_v5.json. Keep data/private_tejhq/pooled_v5
+private. Each input digest identifies a snapshot with coefficients, trees,
+model choices, stress tests and a report. The experiment is isolated from
+application forecasts, order routing and the previous pending snapshots.
+
+The former context holdout joins training. Exclude all new test issuers
+from each exchange's fit, validation, scaling and source models. Require
+complete calendars. This favors surviving stocks and conditions eligibility
+on later availability. The evaluation dates overlap earlier experiments.
+The prior control repeats the earlier training universe and aggregate
+selection procedure at the same cutoffs as the expanded fit.
+
+Compare local models with a mix of risk-scaled moves and peer ranks.
+On BSE, test an additional equal blend of local and older NSE forecasts.
+The source uses only NSE development issuers and its final label must
+precede the first BSE feature date. Never concatenate prices across venues.
+Minimize validation Brier loss for next-close direction. For allocation,
+replay each half independently at double fees. Require positive excess
+in both halves and more than five basis points over equal weighting for
+the entire stressed validation period. Otherwise retain equal weights.
+This threshold is a research choice. It does not guarantee future returns.
+
+The report includes diagnostic alternatives. Use the validation choices
+for the main comparison. Returns are cumulative, exclude dividends and
+apply 10 bps per side including liquidation. Only six BSE holding periods
+are available. Whole 21-session blocks are resampled jointly across issuers
+for the paired accuracy interval. Do not treat overlapping listings as
+independent evidence or a replay as a new prospective test.
