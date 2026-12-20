@@ -15,7 +15,7 @@ START = {"NSE": "2010-01-04", "BSE": "2024-07-08"}
 SYMBOLS = ("INFY", "ITC", "TCS", "RELIANCE", "HDFCBANK")
 
 
-def fetch(symbols=SYMBOLS, manifest_name='manifest.json'):
+def fetch(symbols=SYMBOLS, manifest_name="manifest.json"):
     root = ROOT / "raw"
     root.mkdir(parents=True, exist_ok=True)
     last = 0

@@ -45,10 +45,10 @@ def load_panels(root, symbols=SYMBOLS, manifest_name="manifest.json", exclusions
                 if events["meta"]["symbol"] != name or len(events["data"]) != events["meta"]["count"]:
                     raise ValueError("Action feed mismatch")
                 adjusted, changes = forward_adjust(rows, events["data"], ex, name)
-            except (ValueError,KeyError,ZeroDivisionError) as exc:
+            except (ValueError, KeyError, ZeroDivisionError) as exc:
                 if exclusions is None or name in SYMBOLS:
                     raise
-                exclusions[key]=str(exc)
+                exclusions[key] = str(exc)
                 continue
             panels[ex][name] = adjusted
             details[key] = {"first": start, "last": str(end), "count": len(rows), "adjustments": changes}
@@ -60,7 +60,7 @@ def forward_adjust(rows, events, exchange, symbol):
     for event in events:
         if event["exchange"] != exchange or event["type"] not in ("bonus", "split"):
             continue
-        if "debenture" in event.get("raw_subject", "").lower():
+        if any(term in event.get("raw_subject", "").lower() for term in ("debenture", "preference share")):
             continue
         day = event["ex_date"]
         if day <= str(rows[0]["bar_date"]) or day > str(rows[-1]["bar_date"]):
@@ -71,7 +71,7 @@ def forward_adjust(rows, events, exchange, symbol):
             factor = 1 + event["ratio_num"] / event["ratio_den"]
         else:
             factor = event["face_value_from"] / event["face_value_to"]
-            if "ratio_num" in event and "bonus" in event.get("raw_subject","").lower():
+            if "ratio_num" in event and "bonus" in event.get("raw_subject", "").lower():
                 factor *= 1 + event["ratio_num"] / event["ratio_den"]
         if not math.isfinite(factor) or factor <= 0:
             raise ValueError("Invalid share factor")
