@@ -57,12 +57,13 @@ class RetrainingJob:
     
     # Schedule
     scheduled_for: datetime
-    priority: int = 5  # 1=highest, 10=lowest
     
     # Training data window
     training_window_start: datetime
     training_window_end: datetime
     
+    priority: int = 5  # 1=highest, 10=lowest
+
     # Execution
     status: str = "pending"  # pending, running, completed, failed
     started_at: Optional[datetime] = None

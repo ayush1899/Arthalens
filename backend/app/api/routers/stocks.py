@@ -6,6 +6,7 @@ from datetime import date
 
 from fastapi import APIRouter, Query
 
+from app.core.config import settings, DataMode
 from app.core.errors import NotFoundError
 from app.providers.dto import BarSeriesDTO, CorporateActionDTO, FilingDTO
 from app.providers.registry import get_registry
@@ -28,11 +29,31 @@ def detail(symbol: str, exchange: str = "NSE") -> dict:
     if not meta or not quote:
         raise NotFoundError(f"Unknown symbol {symbol}.")
 
-    from app.providers.fixtures.data import EQUITIES
+    if settings.data_mode == DataMode.DEMO:
+        from app.providers.fixtures.data import EQUITIES
 
-    base = next((e["base"] for e in EQUITIES if e["symbol"] == symbol.upper()), quote.last_price)
-    fundamentals = compute_demo_fundamentals(symbol.upper(), base, quote.last_price)
-    risk = compute_risk_metrics(symbol.upper(), base, end=quote.market_ts.date())
+        base = next((e["base"] for e in EQUITIES if e["symbol"] == symbol.upper()), quote.last_price)
+        fundamentals = compute_demo_fundamentals(symbol.upper(), base, quote.last_price)
+        risk = compute_risk_metrics(symbol.upper(), base, end=quote.market_ts.date())
+    else:
+        from app.services.intelligence import snapshot
+        from app.services.fundamentals import risk_from_closes
+
+        ledger = snapshot(symbol, quote.market_ts)
+        fundamentals = {}
+        if ledger["security"] and ledger["security"]["metric"] == exchange:
+            for item in ledger["fundamentals"]:
+                fundamentals[item["metric"]] = {
+                    "value": item["value"],
+                    "basis": "reported",
+                    "unit": item["unit"],
+                    "source": item["source"],
+                    "published": item["published"],
+                }
+        series = registry.historical.get_bars(symbol, exchange=exchange, end=quote.market_ts.date())
+        risk = {}
+        if series and series.provenance.mode.value != "DEMO" and series.provenance.licence != "fixture":
+            risk = risk_from_closes([bar.close for bar in series.bars[-252:]])
     peers = [r for r in catalog.list_universe() if r["sector"] == meta["sector"] and r["symbol"] != symbol.upper()][:6]
 
     return {

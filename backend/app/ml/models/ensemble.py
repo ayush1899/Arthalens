@@ -416,3 +416,26 @@ class ModelEnsemble:
 
         return summary
 
+
+
+def _probability_stack(predictions):
+    scores = np.asarray(predictions, dtype=float)
+    if (scores.ndim != 3 or not scores.size or not np.isfinite(scores).all()
+            or (scores < 0).any() or not np.allclose(scores.sum(axis=2), 1)):
+        raise ValueError("Expected model x sample x class probabilities")
+    return scores
+
+
+def ensemble_weighted_average(predictions, weights):
+    scores = _probability_stack(predictions)
+    weights = np.asarray(weights, dtype=float)
+    if (weights.shape != (len(scores),) or not np.isfinite(weights).all()
+            or (weights < 0).any() or weights.sum() <= 0):
+        raise ValueError("Expected nonnegative model weights with positive total")
+    return np.average(scores, axis=0, weights=weights)
+
+
+def calculate_model_agreement(predictions):
+    """Mean fraction of models voting for the most popular class."""
+    votes = _probability_stack(predictions).argmax(axis=2)
+    return float(np.mean([np.bincount(row).max() / len(votes) for row in votes.T]))

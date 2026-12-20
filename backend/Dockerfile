@@ -21,6 +21,7 @@ COPY . .
 # Non-root user
 RUN useradd --create-home --uid 10001 appuser \
     && chmod +x /app/docker-entrypoint.sh \
+    && mkdir -p /app/data
     && chown -R appuser:appuser /app
 USER appuser
 

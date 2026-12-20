@@ -12,11 +12,14 @@ from app.api.routers import (
     forecast,
     gold,
     health,
+    intelligence,
     market,
     meta,
     news,
     paper,
     portfolio,
+    rankings,
+    research_docs,
     stocks,
     watchlist,
 )
@@ -36,3 +39,8 @@ api_router.include_router(alerts.router, prefix="/alerts", tags=["alerts"])
 api_router.include_router(paper.router, prefix="/paper", tags=["paper-trading"])
 api_router.include_router(forecast.router, prefix="/forecast", tags=["forecast"])
 api_router.include_router(admin.router, prefix="/admin", tags=["admin"])
+
+api_router.include_router(research_docs.router, prefix="/research-docs", tags=["research-docs"])
+
+api_router.include_router(intelligence.router,prefix="/intelligence",tags=["intelligence"])
+api_router.include_router(rankings.router,prefix="/rankings",tags=["rankings"])

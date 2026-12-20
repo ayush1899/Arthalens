@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -18,6 +19,29 @@ from app.providers.registry import get_registry
 from app.services import catalog, daily_report_service, forecast_service, learning_service, ollama_service
 
 router = APIRouter()
+
+
+class DocumentAnalysisRequest(BaseModel):
+    text: str = Field(min_length=40, max_length=50000)
+    source: str = Field(min_length=3, max_length=300)
+    symbol: str = Field(default="", max_length=32)
+
+
+@router.get("/options/{symbol}")
+def options_chain(symbol: str, expiry: date, user: User = Depends(get_current_user)) -> dict:
+    from app.services.options import fetch_chain
+
+    return fetch_chain(symbol, expiry)
+
+
+@router.get("/history-coverage")
+def history_coverage(
+    symbol: str = Query(min_length=1, max_length=64),
+    user: User = Depends(get_current_user),
+) -> dict:
+    from app.services.market_data_pipeline import coverage
+
+    return coverage(symbol)
 
 
 @router.get("/ai-status")
@@ -35,6 +59,16 @@ def ai_brief(
     report = daily_report_service.get_or_create_daily_report(db)
     learning = learning_service.learning_status(db)
     return ollama_service.ollama_service.generate_market_brief(report, learning)
+
+
+@router.post("/document-analysis")
+def analyse_document(
+    payload: DocumentAnalysisRequest,
+    user: User = Depends(get_current_user),
+) -> dict:
+    return ollama_service.ollama_service.analyse_financial_document(
+        text=payload.text, source=payload.source, symbol=payload.symbol
+    )
 
 
 @router.post("/evaluate-outcomes")
@@ -65,6 +99,15 @@ def daily_report(
     return daily_report_service.get_or_create_daily_report(db)
 
 
+@router.post("/daily-report/generate")
+def generate_daily_report_now(
+    db: Session = Depends(get_db),
+    user: User = Depends(require_analyst),
+) -> dict:
+    """Manually generate or refresh the scheduled next-session report."""
+    return daily_report_service.get_or_create_daily_report(db, force=True)
+
+
 @router.get("/models")
 def models(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> list[dict]:
     out = []
@@ -81,6 +124,14 @@ def models(db: Session = Depends(get_db), user: User = Depends(get_current_user)
         ]
         out.append({"key": d.key, "name": d.name, "task": d.task, "horizon": d.horizon, "versions": versions})
     return out
+
+
+@router.get("/research-status")
+def research_status(user: User = Depends(get_current_user)) -> dict:
+    from app.ml.research_benchmarks import runtime_capabilities
+    registry = get_registry()
+    return {"providers": registry.all_health(), "research_models": runtime_capabilities(),
+            "licensing_note": "Provider health and data access reflect configured local credentials and provider terms."}
 
 
 @router.get("/{symbol}")
@@ -152,3 +203,24 @@ def backtest_endpoint(
     result["beats_baselines"] = bt.beats_baselines(result)
     result["reproducible"] = True
     return result
+
+
+@router.get("/research-benchmarks/{symbol}")
+def research_benchmarks(
+    symbol: str,
+    horizon: str = Query(default="1d", pattern="^(1d|5d|20d)$"),
+    user: User = Depends(get_current_user),
+) -> dict:
+    """Benchmark installed research models without inserting mock predictions."""
+    from app.ml.research_benchmarks import benchmark_optional_models
+
+    series = get_registry().historical.get_bars(symbol, end=date.today())
+    if not series:
+        return {"status": "no_data", "symbol": symbol.upper()}
+    fm = build_features([bar.model_dump() for bar in series.bars])
+    config = forecast_service.HORIZONS[horizon]
+    walk_forward = bt.walk_forward(fm, horizon=config["steps"], neutral_band=config["neutral_band"])
+    return {"symbol": symbol.upper(), "horizon": horizon, "data_provenance": series.provenance.model_dump(mode="json"),
+            "walk_forward": walk_forward,
+            "optional_models": benchmark_optional_models(fm, horizon=config["steps"],
+                                                           neutral_band=config["neutral_band"])}

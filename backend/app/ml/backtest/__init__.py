@@ -15,6 +15,7 @@ from typing import cast
 from app.ml import baselines, calibration
 from app.ml.features import FeatureMatrix, make_labels
 from app.ml.logreg import SoftmaxRegression, Standardizer
+from app.ml.ensemble import CalibratedEnsemble
 
 
 def config_hash(config: dict) -> str:
@@ -50,6 +51,7 @@ def walk_forward(
     nc_probs: list[list[float]] = []
     hf_probs: list[list[float]] = []
     ma_probs: list[list[float]] = []
+    champion_probs: list[list[float]] = []
     fwd_returns: list[float] = []
 
     split_point = start
@@ -66,6 +68,8 @@ def walk_forward(
         X_train = [fm.rows[i] for i in train_idx]
         y_train = cast(list[int], [labels[i] for i in train_idx])
 
+        champion = CalibratedEnsemble(seed=seed, horizon=horizon).fit(X_train, y_train) if len(set(y_train)) > 1 else None
+
         scaler = Standardizer().fit(X_train)
         Xs = scaler.transform(X_train)
         model = SoftmaxRegression(seed=seed).fit(Xs, y_train)
@@ -77,6 +81,10 @@ def walk_forward(
                 continue
             xs = scaler.transform([fm.rows[i]])[0]
             model_probs.append(model.predict_proba_one(xs))
+            if champion is None:
+                champion_probs.append(baselines.historical_frequency_proba(y_train))
+            else:
+                champion_probs.append(champion.predict_proba_one(fm.rows[i]))
             oos_labels.append(labels[i])  # type: ignore[arg-type]
             bh_probs.append(baselines.buy_and_hold_proba())
             nc_probs.append(baselines.no_change_proba())
@@ -105,6 +113,7 @@ def walk_forward(
         "neutral_band": neutral_band,
         "seed": seed,
         "model": _metrics(model_probs),
+        "xgboost_lightgbm_catboost": _metrics(champion_probs),
         "baselines": {
             "buy_and_hold": _metrics(bh_probs),
             "no_change": _metrics(nc_probs),
@@ -119,5 +128,5 @@ def beats_baselines(result: dict) -> bool:
     """True if the model has lower (better) log loss than every baseline OOS."""
     if result.get("status") != "ok":
         return False
-    model_ll = result["model"]["log_loss"]
+    model_ll = result.get("xgboost_lightgbm_catboost", result["model"])["log_loss"]
     return all(model_ll <= b["log_loss"] for b in result["baselines"].values())

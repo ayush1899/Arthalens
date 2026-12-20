@@ -108,9 +108,8 @@ class TestGradientBoosting:
         
         X = np.random.randn(n_samples, n_features)
         # Create simple decision boundary
-        y = (X[:, 0] + X[:, 1] > 0).astype(int) * 2 + \
-            (abs(X[:, 2]) < 0.5).astype(int)
-        
+        # Mutually exclusive down, neutral and up labels.
+        y = np.where(abs(X[:, 2]) < 0.5, 1, 2 * (X[:, 0] + X[:, 1] > 0))
         return X, y
     
     def test_xgboost_model(self, synthetic_data):

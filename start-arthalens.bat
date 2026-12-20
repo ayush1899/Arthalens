@@ -19,10 +19,10 @@ if errorlevel 1 (
     start "Ollama" /min ollama serve
     timeout /t 3 /nobreak >nul
   )
-  ollama list | findstr /I "qwen2.5:1.5b" >nul
+  ollama list | findstr /I "qwen3:4b" >nul
   if errorlevel 1 (
     echo [INFO] Downloading the local Ollama model...
-    ollama pull qwen2.5:1.5b
+    ollama pull qwen3:4b
   )
   ollama list | findstr /I "arthalens-market" >nul
   if errorlevel 1 (
@@ -43,6 +43,10 @@ if not exist ".venv\Scripts\python.exe" (
   py -3.12 -m venv .venv
 )
 ".venv\Scripts\python.exe" -m pip install -r requirements.txt
+if exist "data\models\flame2-hindi\model.safetensors" (
+  ".venv\Scripts\python.exe" -m pip install -r requirements-hindi.txt
+  if errorlevel 1 echo [WARNING] Hindi sentiment dependencies could not be installed.
+)
 ".venv\Scripts\python.exe" -c "from app.models import Base; from app.core.database import engine; Base.metadata.create_all(engine); print('Database ready')"
 ".venv\Scripts\python.exe" -m app.seed.seed
 if not exist "data\market_history.jsonl" (
@@ -50,6 +54,7 @@ if not exist "data\market_history.jsonl" (
   ".venv\Scripts\python.exe" -m scripts.collect_market_history
 )
 start "ArthaLens API" /D "%~dp0backend" "%~dp0backend\.venv\Scripts\python.exe" -m uvicorn app.main:app --host 127.0.0.1 --port 8014
+start "ArthaLens daily report scheduler" /D "%~dp0backend" "%~dp0backend\.venv\Scripts\python.exe" -m app.local_scheduler
 cd ..\frontend
 start "ArthaLens UI" /D "%~dp0frontend" npm.cmd run dev -- --host 127.0.0.1 --port 5174 --strictPort
 

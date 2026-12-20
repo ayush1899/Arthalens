@@ -81,9 +81,11 @@ def quote(symbol: str, exchange: str = "NSE") -> QuoteDTO:
 
 @router.get("/macro")
 def macro() -> dict:
-    """RBI policy rates and Indian macroeconomic indicators (demo fixtures)."""
+    """Available macroeconomic indicators with per-source provenance."""
     indicators = get_registry().macro.get_indicators()
     return {
         "indicators": [m.model_dump(mode="json") for m in indicators],
-        "note": "Values are demo fixtures, not official RBI/MoSPI figures.",
+        "note": "Values are demo fixtures, not official RBI/MoSPI figures."
+        if get_registry().macro.mode.value == "DEMO"
+        else "Published data. Review each observation's source and effective date.",
     }

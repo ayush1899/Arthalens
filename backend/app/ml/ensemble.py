@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import numpy as np
+from sklearn.base import clone
 from sklearn.isotonic import IsotonicRegression
 from sklearn.model_selection import TimeSeriesSplit
 from xgboost import DMatrix, XGBClassifier
@@ -12,12 +14,18 @@ log = get_logger("forecast-model")
 
 
 class CalibratedEnsemble:
-    def __init__(self, *, seed: int = 42) -> None:
+    def __init__(self, *, seed: int = 42, horizon: int = 1) -> None:
+        if horizon < 1:
+            raise ValueError("positive label horizon required")
+        self.horizon = horizon
         self.seed = seed
         self.model: XGBClassifier | None = None
         self.classes_: list[int] = []
         self.calibrators: list[IsotonicRegression] = []
         self.is_calibrated = False
+        self.models: dict[str, object] = {}
+        self.model_weights: dict[str, float] = {}
+        self.model_metrics: dict[str, dict[str, float]] = {}
 
     def _new_classifier(self, class_count: int) -> XGBClassifier:
         return XGBClassifier(
@@ -37,6 +45,9 @@ class CalibratedEnsemble:
         )
 
     def fit(self, X: list[list[float]], y: list[int]) -> CalibratedEnsemble:
+        self.is_calibrated = False
+        self.calibrators = []
+        self.model_metrics = {}
         self.classes_ = sorted(set(y))
         if len(self.classes_) < 2:
             raise ValueError("ensemble requires at least two observed classes")
@@ -44,50 +55,89 @@ class CalibratedEnsemble:
         encoded_y = [class_indices[label] for label in y]
         self.model = self._new_classifier(len(self.classes_))
         self.model.fit(X, encoded_y)
+        self.models = {"xgboost": self.model}
+        try:
+            from lightgbm import LGBMClassifier
+
+            candidate = LGBMClassifier(n_estimators=220, max_depth=4, learning_rate=.035,
+                                       verbosity=-1, random_state=self.seed, n_jobs=1,
+                                       objective="multiclass", num_class=len(self.classes_))
+            candidate.fit(X, encoded_y)
+            self.models["lightgbm"] = candidate
+        except ImportError:
+            log.warning("optional_model_unavailable", model="lightgbm")
+        try:
+            from catboost import CatBoostClassifier
+
+            candidate = CatBoostClassifier(allow_writing_files=False, iterations=220, depth=4, learning_rate=.035,
+                                           verbose=False, random_seed=self.seed, thread_count=1,
+                                           loss_function="MultiClass")
+            candidate.fit(X, encoded_y)
+            self.models["catboost"] = candidate
+        except ImportError:
+            log.warning("optional_model_unavailable", model="catboost")
+        except (ValueError, RuntimeError) as exc:
+            log.warning("optional_model_fit_failed", model="catboost", reason=str(exc)[:200])
+        self.model_weights = {name: 1.0 / len(self.models) for name in self.models}
 
         folds = min(3, min(y.count(label) for label in self.classes_))
         if folds < 2 or len(X) <= folds:
             log.warning("forecast_calibration_unavailable", reason="insufficient_ordered_calibration_samples")
             return self
 
-        calibration_scores: list[list[float]] = [[] for _ in self.classes_]
-        calibration_labels: list[list[int]] = [[] for _ in self.classes_]
-        splitter = TimeSeriesSplit(n_splits=folds)
-        for train_indices, validation_indices in splitter.split(X):
-            train_labels = [encoded_y[index] for index in train_indices]
-            if set(train_labels) != set(range(len(self.classes_))):
+        # Only use weights learned before the final calibration window.
+        if len(X) - folds * (len(X) // (folds + 1)) <= self.horizon:
+            return self
+        splitter = TimeSeriesSplit(n_splits=folds, gap=self.horizon)
+        windows = list(splitter.split(X))
+        classes = len(self.classes_)
+        targets = np.eye(classes)[encoded_y]
+        errors = {name: [] for name in self.models}
+        for train, valid in windows[:-1]:
+            # Weight-selection outcomes must mature before calibration starts.
+            valid = valid[valid + self.horizon < windows[-1][1][0]]
+            if not len(valid) or len(set(y[i] for i in train)) != classes:
                 continue
-            fold_model = self._new_classifier(len(self.classes_))
-            fold_model.fit(
-                [X[index] for index in train_indices],
-                train_labels,
-            )
-            predictions = fold_model.predict_proba([X[index] for index in validation_indices])
-            for prediction, index in zip(predictions, validation_indices, strict=True):
-                target = encoded_y[index]
-                for class_index, probability in enumerate(prediction):
-                    calibration_scores[class_index].append(float(probability))
-                    calibration_labels[class_index].append(int(target == class_index))
+            for name, estimator in self.models.items():
+                model = clone(estimator)
+                model.fit([X[i] for i in train], [encoded_y[i] for i in train])
+                scores = model.predict_proba([X[i] for i in valid])
+                errors[name].extend(np.sum((scores - targets[valid]) ** 2, axis=1))
+        if all(errors.values()):
+            means = {name: float(np.mean(values)) for name, values in errors.items()}
+            inverse = {name: 1 / max(value, 1e-6) for name, value in means.items()}
+            total = sum(inverse.values())
+            self.model_weights = {name: value / total for name, value in inverse.items()}
+            self.model_metrics = {
+                name: {"training_calibration_brier": value} for name, value in means.items()
+            }
 
-        if not calibration_scores[0]:
-            log.warning("forecast_calibration_unavailable", reason="ordered_folds_missing_training_classes")
+        train, valid = windows[-1]
+        if any(len(set(y[i] for i in indices)) != classes for indices in (train, valid)):
             return self
-
-        try:
-            self.calibrators = [
-                IsotonicRegression(out_of_bounds="clip").fit(scores, labels)
-                for scores, labels in zip(calibration_scores, calibration_labels, strict=True)
-            ]
-        except ValueError as exc:
-            log.warning("forecast_calibration_unavailable", error=str(exc))
-            return self
+        mixture = np.zeros((len(valid), classes))
+        for name, estimator in self.models.items():
+            model = clone(estimator)
+            model.fit([X[i] for i in train], [encoded_y[i] for i in train])
+            mixture += self.model_weights[name] * model.predict_proba([X[i] for i in valid])
+        self.calibrators = [
+            IsotonicRegression(out_of_bounds="clip").fit(mixture[:, k], targets[valid, k])
+            for k in range(classes)
+        ]
         self.is_calibrated = True
         return self
 
     def predict_proba_one(self, x: list[float]) -> list[float]:
         if self.model is None:
             raise RuntimeError("model not fitted")
-        raw = self.model.predict_proba([x])[0].tolist()
+        raw = [0.0] * len(self.classes_)
+        for name, estimator in self.models.items():
+            prediction = estimator.predict_proba([x])[0]
+            weight = self.model_weights.get(name, 0.0)
+            for index, probability in enumerate(prediction):
+                class_label = estimator.classes_[index]
+                if int(class_label) < len(raw):
+                    raw[int(class_label)] += float(probability) * weight
         if self.is_calibrated:
             raw = [
                 float(calibrator.predict([probability])[0])
@@ -105,9 +155,12 @@ class CalibratedEnsemble:
     def feature_contributions(self, x: list[float]) -> dict[int, list[float]]:
         if self.model is None:
             raise RuntimeError("model not fitted")
-        raw_contributions = self.model.get_booster().predict(DMatrix([x]), pred_contribs=True)[0]
-        contributions = {
-            class_label: [float(value) for value in raw_contributions[class_index, : len(x)]]
-            for class_index, class_label in enumerate(self.classes_)
-        }
+        try:
+            raw_contributions = self.model.get_booster().predict(DMatrix([x]), pred_contribs=True)[0]
+            contributions = {
+                class_label: [float(value) for value in raw_contributions[class_index, : len(x)]]
+                for class_index, class_label in enumerate(self.classes_)
+            }
+        except (ValueError, IndexError):
+            contributions = {label: [0.0] * len(x) for label in self.classes_}
         return {class_label: contributions.get(class_label, [0.0] * len(x)) for class_label in (0, 1, 2)}

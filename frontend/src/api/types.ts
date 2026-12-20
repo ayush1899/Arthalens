@@ -6,7 +6,7 @@ export interface Provenance {
   retrieved_at: string;
   market_timestamp: string | null;
   data_class: 'real_time' | 'delayed' | 'end_of_day';
-  delay_seconds: number;
+  delay_seconds: number | null;
   licence: string;
   quality: string;
   validation: string;
@@ -14,6 +14,39 @@ export interface Provenance {
   is_stale: boolean;
   staleness_reason: string | null;
   raw_record_id: string | null;
+}
+
+export interface ForecastResponse {
+  invalidation_conditions?: string[];
+  symbol: string;
+  horizon: string;
+  horizon_label: string;
+  signal: string;
+  abstained: boolean;
+  abstain_reasons: string[];
+  probabilities: { up: number; down: number; neutral: number } | null;
+  probability_definition: string;
+  expected_return: number | null;
+  prediction_interval_90pct: [number, number] | null;
+  expected_volatility: number | null;
+  downside_risk: number | null;
+  scenarios: { bull: number; base: number; bear: number } | null;
+  model_confidence: number;
+  confidence_score: number | null;
+  latest_close: number | null;
+  latest_bar_date: string | null;
+  opening_outlook: OpeningOutlook | null;
+  data_quality_score: number;
+  model_version: string;
+  created_at: string;
+  expires_at: string;
+  out_of_sample_performance: Record<string, any>;
+  explanation: Record<string, any>;
+  provenance: Provenance;
+  market_regime?: { regime: string; confidence: number; annualized_realized_volatility: number };
+  model_ensemble?: { weights: Record<string, number>; models: string[]; oos_model_diagnostics: Record<string, any> };
+  market_context?: { values: Record<string, any>; sources: Record<string, any>; retrieved_at: string };
+  disclaimer: string;
 }
 
 export interface IndexDTO {
@@ -124,6 +157,7 @@ export interface DailyReportItem {
 
 export interface DailyMarketReport {
   report_date: string;
+    forecast_for?: string;
   generated_at: string;
   data_mode: string;
   coverage: {
@@ -165,6 +199,8 @@ export interface ForecastLearningStatus {
   total_predictions: number;
   scored_predictions: number;
   pending_predictions: number;
+  interval_coverage?: number | null;
+  interval_observations?: number;
   correct_predictions: number;
   accuracy: number | null;
   accuracy_percent: number | null;

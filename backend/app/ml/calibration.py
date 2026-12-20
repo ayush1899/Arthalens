@@ -75,7 +75,7 @@ def log_loss(probs: list[list[float]], labels: list[int]) -> float:
     return round(total / len(probs), 6)
 
 
-def expected_calibration_error(
+def top_label_calibration_error(
     probs: np.ndarray,
     labels: np.ndarray,
     n_bins: int = 10,
@@ -208,8 +208,11 @@ def reliability_curve(probs: list[list[float]], labels: list[int], *, class_idx:
 
 
 def expected_calibration_error(
-    probs: list[list[float]], labels: list[int], *, class_idx: int = 1, bins: int = 10
+    probs: list[list[float]], labels: list[int], *, class_idx: int = 1, bins: int = 10,
+    n_bins: int | None = None
 ) -> float:
+    if n_bins is not None:
+        return top_label_calibration_error(np.asarray(probs), np.asarray(labels), n_bins=n_bins)
     curve = reliability_curve(probs, labels, class_idx=class_idx, bins=bins)
     n = len(probs)
     if n == 0 or not curve:

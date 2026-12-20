@@ -11,3 +11,9 @@ coverage.xml
 tests/
 scripts/_*.py
 .git/
+data/
+.env
+.env.*
+*.db
+*.db-*
+*.sqlite*

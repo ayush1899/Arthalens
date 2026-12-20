@@ -1,17 +1,12 @@
-"""Provider registry.
-
-Chooses concrete providers from configuration. In DEMO mode (default, and
-whenever LIVE/DELAYED credentials are absent) it returns the fixture providers
-and records that choice, so the app runs fully without ever mislabeling data.
-
-Registering a licensed vendor is a two-line change here once its adapter exists.
-"""
+"""Select providers without falling back to synthetic observations."""
 
 from __future__ import annotations
 
 from functools import lru_cache
 
 from app.core.config import DataMode, settings
+from app.core.errors import AppError
+from app.core.provenance import ProviderMode
 from app.core.logging import get_logger
 from app.providers.base import (
     BrokerProvider,
@@ -35,9 +30,49 @@ from app.providers.fixtures.providers import (
     FixtureNewsProvider,
     InAppNotificationProvider,
 )
-from app.providers.open_sources import OpenHistoricalDataProvider, OpenMarketDataProvider, OpenNewsProvider
+from app.providers.open_sources import (
+    BrokerMarketDataProvider,
+    OpenHistoricalDataProvider,
+    OpenMarketDataProvider,
+    OpenNewsProvider,
+)
 
 log = get_logger("providers")
+
+
+class ProviderUnavailable(AppError):
+    status_code = 503
+    code = "provider_unavailable"
+
+
+class DisconnectedProvider(
+    MarketDataProvider,
+    HistoricalDataProvider,
+    CorporateFilingsProvider,
+    GoldPriceProvider,
+    FixedDepositProvider,
+    MacroEconomicDataProvider,
+):
+    name = "unconfigured"
+
+    def __init__(self, mode: DataMode):
+        self.mode = ProviderMode(mode.value.upper())
+
+    def health_check(self):
+        return False
+
+    def _unavailable(self, *args, **kwargs):
+        raise ProviderUnavailable("No connected provider for this data source.")
+
+    get_indices = get_quotes = get_filings = get_corporate_actions = _unavailable
+    get_prices = get_products = get_indicators = get_most_active = _unavailable
+    get_gainers_losers = get_breadth = get_market_status = _unavailable
+
+    def get_quote(self, symbol, exchange="NSE"):
+        return None
+
+    def get_bars(self, symbol, **kwargs):
+        return None
 
 
 class ProviderRegistry:
@@ -56,29 +91,34 @@ class ProviderRegistry:
         self._configure()
 
     def _configure(self) -> None:
-        # LIVE market data requires a configured + credentialed adapter. None ship
-        # with the repo (that needs a licence), so we fall back to fixtures and say so.
-        if settings.data_mode == DataMode.LIVE and not settings.live_market_configured:
-            log.warning(
-                "data_mode_live_without_credentials",
-                message="LIVE requested but no licensed adapter/credentials; using DEMO fixtures.",
-            )
-        use_open = settings.data_mode in {DataMode.DELAYED, DataMode.LIVE}
-        self._market = (
-            OpenMarketDataProvider()
-            if use_open and settings.open_market_enabled
-            else FixtureMarketDataProvider()
-        )
-        self._historical = (
-            OpenHistoricalDataProvider()
-            if use_open and settings.open_market_enabled
-            else FixtureHistoricalDataProvider()
-        )
-        self._filings = FixtureCorporateFilingsProvider()
-        self._news = OpenNewsProvider() if use_open else FixtureNewsProvider()
-        self._gold = FixtureGoldPriceProvider()
-        self._fd = FixtureFixedDepositProvider()
-        self._macro = FixtureMacroEconomicDataProvider()
+        if settings.data_mode == DataMode.DEMO:
+            self._market = FixtureMarketDataProvider()
+            self._historical = FixtureHistoricalDataProvider()
+            self._filings = FixtureCorporateFilingsProvider()
+            self._news = FixtureNewsProvider()
+            self._gold = FixtureGoldPriceProvider()
+            self._fd = FixtureFixedDepositProvider()
+            self._macro = FixtureMacroEconomicDataProvider()
+        else:
+            unavailable = DisconnectedProvider(settings.data_mode)
+            self._market = unavailable
+            self._historical = unavailable
+            from app.providers.upstox_auth import credential
+
+            if settings.broker_name.lower() == "upstox" and credential()[0]:
+                broker = BrokerMarketDataProvider()
+                self._market = broker
+                self._historical = broker
+            elif settings.data_mode == DataMode.DELAYED and settings.open_market_enabled:
+                self._market = OpenMarketDataProvider()
+                self._historical = OpenHistoricalDataProvider()
+            from app.providers.ledger import LedgerFilings, LedgerMacro
+
+            self._filings = LedgerFilings()
+            self._news = OpenNewsProvider()
+            self._gold = unavailable
+            self._fd = unavailable
+            self._macro = LedgerMacro()
         self._broker = DisabledBrokerProvider()
         self._notifier = InAppNotificationProvider()
 

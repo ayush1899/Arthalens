@@ -1,0 +1,12 @@
+# Optional file extraction
+pypdf==6.18.1
+lxml==6.1.1
+pypdfium2>=4.30,<6
+pytesseract==0.3.13
+# Optional Hugging Face path for BGE-M3 and local sentiment model directories
+sentence-transformers>=5,<6
+transformers>=4.55,<5
+
+
+# Optional offline OCR for machines without Tesseract
+rapidocr-onnxruntime==1.2.3

@@ -9,11 +9,22 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings, DataMode
 from app.models.market import Exchange, Instrument
 from app.providers.fixtures import data as fx
 
 
 def list_universe() -> list[dict]:
+    if settings.data_mode != DataMode.DEMO:
+        from app.providers.open_sources import BrokerMarketDataProvider
+
+        mapping = BrokerMarketDataProvider._load_instruments()
+        return [
+            dict(symbol=symbol, name=symbol, sector="", industry="", exchange="NSE",
+                 instrument_type="EQUITY", isin=key.split("|")[-1])
+            for symbol, key in mapping.items()
+            if key.startswith("NSE_EQ|")
+        ]
     return [
         {
             "symbol": e["symbol"],
@@ -59,7 +70,7 @@ def seed_exchanges_and_instruments(db: Session) -> int:
 
     nse = code_to_ex["NSE"]
     count = 0
-    for e in fx.EQUITIES:
+    for e in list_universe():
         exists = db.scalar(select(Instrument).where(Instrument.exchange_id == nse.id, Instrument.symbol == e["symbol"]))
         if not exists:
             db.add(
@@ -70,7 +81,7 @@ def seed_exchanges_and_instruments(db: Session) -> int:
                     instrument_type="EQUITY",
                     sector=e["sector"],
                     industry=e["industry"],
-                    isin=None,
+                    isin=e.get("isin"),
                 )
             )
             count += 1

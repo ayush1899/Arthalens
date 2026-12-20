@@ -1,4 +1,4 @@
-"""Alembic migration: Phase 2 - ML Schema (Models, Forecasts, Outcomes)
+"""Archived alternative schema (missing revision 001, superseded by 3a54b851a17b).
 
 Revision ID: 002
 Revises: 001

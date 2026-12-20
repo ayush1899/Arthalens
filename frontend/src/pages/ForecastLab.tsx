@@ -6,15 +6,21 @@ import {
 } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import RefreshIcon from '@mui/icons-material/Refresh';
+import ResearchDesk from '@/components/ResearchDesk';
 import PageHeader from '@/components/PageHeader';
 import ProvenanceChip from '@/components/ProvenanceChip';
 import {
   useDailyMarketReport,
   useEvaluateForecastOutcomes,
   useForecast,
+  useGenerateDailyMarketReport,
   useForecastLearning,
   useLocalAiBrief,
   useLocalAiStatus,
+  useResearchStatus,
+  useHistoryCoverage,
+  useOptions,
+  useDocumentAnalysis,
 } from '@/api/queries';
 import type { ForecastLearningStatus, ForecastOutcomeEvaluation } from '@/api/types';
 import { formatIST } from '@/lib/format';
@@ -32,10 +38,17 @@ export default function ForecastLab() {
   const [horizon, setHorizon] = useState('1d');
   const { data, isLoading, isError } = useForecast(symbol, horizon);
   const report = useDailyMarketReport();
+  const generateReport = useGenerateDailyMarketReport();
   const learning = useForecastLearning();
   const evaluateOutcomes = useEvaluateForecastOutcomes();
   const localAi = useLocalAiStatus();
   const localAiBrief = useLocalAiBrief();
+  const [expiry, setExpiry] = useState('');
+  const options = useOptions(symbol, expiry);
+  const history = useHistoryCoverage(symbol);
+  const researchStatus = useResearchStatus();
+  const documentAnalysis = useDocumentAnalysis();
+  const [documentText, setDocumentText] = useState('');
   const [assetFilter, setAssetFilter] = useState('all');
   const [search, setSearch] = useState('');
   const filteredItems = (report.data?.items ?? []).filter((item) => {
@@ -51,16 +64,76 @@ export default function ForecastLab() {
     <Box>
       <PageHeader
         title="Forecast Lab"
-        subtitle="A daily, evidence-led view of India's tracked markets. Scenarios are not investment instructions."
+        subtitle="Next-session research, transparent probabilities and local AI analysis for Indian markets."
       />
+
+      <ResearchDesk symbol={symbol} />
+      <Box sx={{ mb: 2 }} aria-live="polite">
+        {history.isLoading && <LinearProgress aria-label="Checking staged history" />}
+        {history.isError && <Alert severity="warning">Historical coverage unavailable.</Alert>}
+        {history.data && (
+          <Alert severity={history.data.quarantined || !history.data.bars ? 'warning' : 'info'}>
+            <strong>{history.data.symbol} · {history.data.mode} · Staged daily history</strong>
+            <Typography variant="body2">
+              {history.data.bars
+                ? `${history.data.bars.toLocaleString('en-IN')} bars · ${history.data.first} to ${history.data.last}`
+                : 'No daily bars captured yet'}
+              {' · '}{history.data.quarantined} quarantined
+              {history.data.captured && ` · Last addition ${formatIST(history.data.captured)}`}
+            </Typography>
+          </Alert>
+        )}
+      </Box>
+
+      <Accordion sx={{ mb: 2 }}>
+        <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+          <Typography variant="h5">{symbol} · Upstox option chain</Typography>
+        </AccordionSummary>
+        <AccordionDetails>
+          <Stack direction="row" spacing={2} alignItems="center">
+            <TextField type="date" label="Contract expiry" value={expiry}
+              InputLabelProps={{ shrink: true }} onChange={(e) => setExpiry(e.target.value)} />
+            <Button disabled={!expiry || options.isFetching} onClick={() => void options.refetch()}>
+              {options.isFetching ? 'Loading…' : 'Fetch chain'}
+            </Button>
+          </Stack>
+          {options.isError && <Alert severity="warning">
+            Chain unavailable. Check the Upstox connection, instrument mapping and expiry.
+          </Alert>}
+          {!options.isError && options.data && <>
+            <Typography sx={{ my: 2 }}>
+              {options.data.underlying} · Retrieved {formatIST(options.data.retrieved)}
+              {' · '}Put/call OI ratio {options.data.pcr?.toFixed(2) ?? 'unavailable'}
+              {' · '}Quote freshness unverified
+            </Typography>
+            <Box sx={{ maxHeight: 380, overflow: 'auto' }}>
+              <Table size="small" stickyHeader>
+                <TableHead><TableRow>
+                  {['Call OI', 'Change', 'IV', 'Volume', 'Spread', 'Strike', 'Put OI', 'Change', 'IV', 'Volume', 'Spread']
+                    .map((label, i) => <TableCell align="right" key={i}>{label}</TableCell>)}
+                </TableRow></TableHead>
+                <TableBody>{options.data.strikes.map(({ strike, call, put }) => (
+                  <TableRow key={strike} hover>
+                    {[call.oi, call.change, call.iv, call.volume, call.spread, strike,
+                      put.oi, put.change, put.iv, put.volume, put.spread].map((value, i) =>
+                      <TableCell align="right" key={i} sx={{ fontWeight: i === 5 ? 700 : 400 }}>
+                        {value?.toLocaleString('en-IN') ?? '—'}
+                      </TableCell>)}
+                  </TableRow>
+                ))}</TableBody>
+              </Table>
+            </Box>
+          </>}
+        </AccordionDetails>
+      </Accordion>
 
       <Card variant="outlined" sx={{ mb: 3, borderColor: 'primary.main' }}>
         <CardContent>
           <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" spacing={2}>
             <Box>
-              <Typography variant="h4">Transparent self-learning performance</Typography>
+              <Typography variant="h4">Forecast quality</Typography>
               <Typography color="text.secondary">
-                Every prediction is saved, then scored against the first available real market close after expiry.
+                Predictions are stored and scored against subsequent market closes. Review coverage and data source before relying on a result.
               </Typography>
             </Box>
             <Button
@@ -75,7 +148,7 @@ export default function ForecastLab() {
                 });
               }}
             >
-              {evaluateOutcomes.isPending ? 'Scoring outcomes…' : 'Score pending outcomes'}
+              {evaluateOutcomes.isPending ? 'Scoring outcomesâ€¦' : 'Score pending outcomes'}
             </Button>
           </Stack>
 
@@ -90,9 +163,9 @@ export default function ForecastLab() {
         <CardContent>
           <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" spacing={2}>
             <Box>
-              <Typography variant="h4">Local Ollama market intelligence</Typography>
+              <Typography variant="h4">Private local AI</Typography>
               <Typography color="text.secondary">
-                Private on-device model for educational language summaries only. Numerical scores remain produced by the tested XGBoost/backtest pipeline.
+                Ollama runs on this computer and explains the saved market report. Probabilities continue to come from the quantitative forecast pipeline.
               </Typography>
             </Box>
             <Button
@@ -100,7 +173,7 @@ export default function ForecastLab() {
               disabled={localAiBrief.isPending || !localAi.data?.available}
               onClick={() => localAiBrief.mutate()}
             >
-              {localAiBrief.isPending ? 'Generating locally…' : 'Generate local AI brief'}
+              {localAiBrief.isPending ? 'Generating locallyâ€¦' : 'Generate local AI brief'}
             </Button>
           </Stack>
           {localAi.data && (
@@ -110,8 +183,8 @@ export default function ForecastLab() {
                 color={localAi.data.available && localAi.data.model_available ? 'success' : 'warning'}
                 label={
                   localAi.data.available && localAi.data.model_available
-                    ? `Ollama ready · ${localAi.data.model}`
-                    : `Ollama unavailable · ${localAi.data.model}`
+                    ? `Ollama ready Â· ${localAi.data.model}`
+                    : `Ollama unavailable Â· ${localAi.data.model}`
                 }
               />
               {localAi.data.base_url && (
@@ -127,15 +200,59 @@ export default function ForecastLab() {
         </CardContent>
       </Card>
 
+      <Card variant="outlined" sx={{ mb: 3 }}>
+        <CardContent>
+          <Typography variant="h4" gutterBottom>Research models and data health</Typography>
+          <Typography color="text.secondary" sx={{ mb: 2 }}>
+            Live provider health and installed model availability. Optional time-series experiments stay out of production forecasts until validated.
+          </Typography>
+          {researchStatus.data && (
+            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+              {Object.entries(researchStatus.data.research_models ?? {}).map(([name, info]: [string, any]) => (
+                <Chip key={name} variant="outlined" color={info.installed ? 'success' : 'default'}
+                  label={`${name.replace(/_/g, ' ')} Â· ${info.installed ? 'installed' : 'not installed'}`} />
+              ))}
+              {Object.entries(researchStatus.data.providers ?? {}).map(([name, info]: [string, any]) => (
+                <Chip key={name} variant="outlined" color={info.healthy ? 'success' : 'warning'}
+                  label={`${name}: ${info.provider} Â· ${info.healthy ? 'available' : 'unavailable'}`} />
+              ))}
+            </Stack>
+          )}
+          <Typography variant="caption" display="block" color="text.secondary" sx={{ mt: 1 }}>
+            Broker historical and streaming access requires your own authorised account credentials. Sources can have separate reuse terms.
+          </Typography>
+        </CardContent>
+      </Card>
+
+      <Card variant="outlined" sx={{ mb: 3 }}>
+        <CardContent>
+          <Typography variant="h4" gutterBottom>Analyse a company filing locally</Typography>
+          <Typography color="text.secondary" sx={{ mb: 2 }}>
+            Paste text from a report or exchange filing. Ollama extracts cited facts and risks on this computer.
+          </Typography>
+          <Stack spacing={1.5}>
+            <TextField multiline minRows={5} label="Filing or report text" value={documentText}
+              onChange={(event) => setDocumentText(event.target.value)} inputProps={{ maxLength: 50000 }} />
+            <Button variant="outlined" disabled={documentAnalysis.isPending || documentText.trim().length < 40}
+              onClick={() => documentAnalysis.mutate({ text: documentText, source: 'User-provided document', symbol })}>
+              {documentAnalysis.isPending ? 'Analysing locallyâ€¦' : 'Analyse document'}
+            </Button>
+            {documentAnalysis.data && <Alert severity={documentAnalysis.data.available ? 'info' : 'warning'}>
+              <pre style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{JSON.stringify(documentAnalysis.data.analysis ?? documentAnalysis.data, null, 2)}</pre>
+            </Alert>}
+          </Stack>
+        </CardContent>
+      </Card>
+
       <Card variant="outlined" sx={{ mb: 3, overflow: 'visible' }}>
         <CardContent>
           <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" spacing={2} sx={{ mb: 2 }}>
             <Box>
-              <Typography variant="h4">Next-session market outlook</Typography>
+              <Typography variant="h4">Next-session outlook</Typography>
               <Typography color="text.secondary">
                 {report.data
-                  ? `Report for ${report.data.report_date} · generated ${formatIST(report.data.generated_at)}`
-                  : 'Cross-asset opening-gap scenarios for the next Indian market session'}
+                  ? `For ${report.data.forecast_for ?? 'the next trading session'} Â· generated ${formatIST(report.data.generated_at)} Â· refreshes daily at 10:00 PM IST`
+                  : 'Daily forecast report, scheduled for 10:00 PM IST'}
               </Typography>
             </Box>
             <Button
@@ -145,6 +262,13 @@ export default function ForecastLab() {
               variant="outlined"
             >
               Refresh report
+            </Button>
+            <Button
+              variant="contained"
+              onClick={() => generateReport.mutate()}
+              disabled={generateReport.isPending}
+            >
+              {generateReport.isPending ? 'Generatingâ€¦' : 'Generate report now'}
             </Button>
           </Stack>
 
@@ -173,7 +297,7 @@ export default function ForecastLab() {
               </Grid>
 
               <Alert severity="info" sx={{ mb: 2 }}>
-                {report.data.coverage.universe_note} Confidence (0–10) is a calibrated class probability, not a
+                {report.data.coverage.universe_note} Confidence (0â€“10) is a calibrated class probability, not a
                 forecast success rate. Outcomes are uncertain; abstentions are intentional.
               </Alert>
 
@@ -200,7 +324,7 @@ export default function ForecastLab() {
                 </TextField>
                 <Box sx={{ flex: 1 }} />
                 <Typography variant="caption" color="text.secondary" alignSelf="center">
-                  Data mode: {report.data.data_mode} · USD metals are futures proxies, not MCX/retail quotes.
+                  Data mode: {report.data.data_mode} Â· {report.data.coverage.covered_equities} equities covered Â· USD metals are futures proxies.
                 </Typography>
               </Stack>
 
@@ -225,7 +349,7 @@ export default function ForecastLab() {
                       <TableCell>
                         {item.abstained || !item.opening_outlook ? (
                           <Stack>
-                            <Chip size="small" color="warning" label="Abstain — insufficient evidence" sx={{ width: 'fit-content' }} />
+                            <Chip size="small" color="warning" label="Abstain â€” insufficient evidence" sx={{ width: 'fit-content' }} />
                             {item.abstain_reasons.length > 0 && (
                               <Typography variant="caption" color="text.secondary">
                                 {item.abstain_reasons.map((reason) => reason.replace(/_/g, ' ')).join(', ')}
@@ -242,17 +366,17 @@ export default function ForecastLab() {
                             />
                             {item.opening_outlook.probabilities && (
                               <Typography variant="caption" color="text.secondary">
-                                +{(item.opening_outlook.probabilities.positive * 100).toFixed(0)}% · −{(item.opening_outlook.probabilities.negative * 100).toFixed(0)}% · flat {(item.opening_outlook.probabilities.flat * 100).toFixed(0)}%
+                                +{(item.opening_outlook.probabilities.positive * 100).toFixed(0)}% Â· âˆ’{(item.opening_outlook.probabilities.negative * 100).toFixed(0)}% Â· flat {(item.opening_outlook.probabilities.flat * 100).toFixed(0)}%
                               </Typography>
                             )}
                           </Stack>
                         )}
                       </TableCell>
                       <TableCell align="right">
-                        {item.opening_outlook?.confidence_score != null ? `${item.opening_outlook.confidence_score.toFixed(1)} / 10` : '—'}
+                        {item.opening_outlook?.confidence_score != null ? `${item.opening_outlook.confidence_score.toFixed(1)} / 10` : 'â€”'}
                       </TableCell>
                       <TableCell align="right">
-                        {item.price == null ? '—' : `${item.price.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${item.price_unit}`}
+                        {item.price == null ? 'â€”' : `${item.price.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${item.price_unit}`}
                         <Typography display="block" variant="caption" color="text.secondary">
                           {item.latest_bar_date ?? 'No price'}
                         </Typography>
@@ -312,7 +436,7 @@ export default function ForecastLab() {
 
                 {data.abstained ? (
                   <Alert severity="warning" sx={{ mb: 2 }}>
-                    <strong>Insufficient confidence — no actionable signal.</strong>
+                    <strong>Insufficient confidence â€” no actionable signal.</strong>
                     <Box component="ul" sx={{ m: 0, pl: 2 }}>
                       {data.abstain_reasons?.map((r: string) => <li key={r}>{r.replace(/_/g, ' ')}</li>)}
                     </Box>
@@ -354,18 +478,24 @@ export default function ForecastLab() {
                   />
                   <ProvenanceChip provenance={data.provenance} />
                 </Box>
+                {data.market_regime && <Alert severity="info" sx={{ mt: 1 }}>
+                  Regime: {data.market_regime.regime.replace(/_/g, ' ')} Â· indicative confidence {(data.market_regime.confidence * 100).toFixed(0)}%
+                </Alert>}
+                {data.model_ensemble && <Typography variant="caption" display="block" color="text.secondary" sx={{ mt: 1 }}>
+                  Ensemble: {data.model_ensemble.models.join(', ')} Â· weights {Object.entries(data.model_ensemble.weights).map(([name, value]) => `${name} ${(Number(value) * 100).toFixed(0)}%`).join(' Â· ')}
+                </Typography>}
                 <Typography variant="caption" display="block" color="text.secondary" sx={{ mt: 1 }}>
-                  Score is the top calibrated class probability × 10; it is not the historical probability of being correct.
+                  Score is the top calibrated class probability Ã— 10; it is not the historical probability of being correct.
                 </Typography>
                 {data.opening_outlook && (
                   <Alert severity={data.opening_outlook.abstained ? 'warning' : 'info'} sx={{ mt: 1 }}>
                     Next-session opening gap: {data.opening_outlook.abstained
                       ? 'model abstained'
-                      : `${data.opening_outlook.direction} · confidence ${data.opening_outlook.confidence_score?.toFixed(1) ?? '—'} / 10`}
+                      : `${data.opening_outlook.direction} Â· confidence ${data.opening_outlook.confidence_score?.toFixed(1) ?? 'â€”'} / 10`}
                   </Alert>
                 )}
                 <Typography variant="caption" display="block" sx={{ mt: 1 }}>
-                  Generated {formatIST(data.created_at)} · expires {formatIST(data.expires_at)}
+                  Generated {formatIST(data.created_at)} Â· expires {formatIST(data.expires_at)}
                 </Typography>
 
                 <Alert severity="info" sx={{ mt: 2 }}>{data.disclaimer}</Alert>
@@ -455,7 +585,7 @@ function LearningDashboard({ learning, evaluation }: { learning: ForecastLearnin
                   }}
                 >
                   <Typography variant="h5" fontWeight={800}>
-                    {learning.accuracy_percent == null ? '—' : `${learning.accuracy_percent.toFixed(1)}%`}
+                    {learning.accuracy_percent == null ? 'â€”' : `${learning.accuracy_percent.toFixed(1)}%`}
                   </Typography>
                 </Box>
               </Box>
@@ -488,10 +618,14 @@ function LearningDashboard({ learning, evaluation }: { learning: ForecastLearnin
         {learning.learning_method} Brier score: {learning.brier_score == null ? 'not yet available' : learning.brier_score.toFixed(4)}.
       </Alert>
 
+      {learning.interval_coverage != null && (
+        <Typography sx={{mt:2}}>Observed coverage of 90% intervals · {(learning.interval_coverage * 100).toFixed(1)}%
+          {' across '}{learning.interval_observations} outcomes</Typography>
+      )}
       {learning.calibration_bins.length > 0 && (
         <Card variant="outlined" sx={{ mt: 2 }}>
           <CardContent>
-            <Typography variant="h4" gutterBottom>Calibration curve — predicted vs. realised</Typography>
+            <Typography variant="h4" gutterBottom>Calibration curve â€” predicted vs. realised</Typography>
             <Stack spacing={1}>
               {learning.calibration_bins.map((bin) => (
                 <Grid container alignItems="center" key={bin.confidence_bucket} spacing={1}>
@@ -547,7 +681,7 @@ function LearningDashboard({ learning, evaluation }: { learning: ForecastLearnin
           <TableBody>
             {learning.recent_outcomes.map((outcome) => (
               <TableRow key={outcome.forecast_id}>
-                <TableCell>{outcome.symbol} · {outcome.horizon}</TableCell>
+                <TableCell>{outcome.symbol} Â· {outcome.horizon}</TableCell>
                 <TableCell>{outcome.predicted_signal.replace(/_/g, ' ')}</TableCell>
                 <TableCell>{outcome.actual_direction}</TableCell>
                 <TableCell align="right">{(outcome.realized_return * 100).toFixed(2)}%</TableCell>
