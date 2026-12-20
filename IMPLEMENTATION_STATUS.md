@@ -1,8 +1,10 @@
+> December 2026 · [Application and model diagrams](docs/SYSTEM_GUIDE.md) · [Current results and restart checklist](docs/MONTH_END.md)
+
 # ArthaLens implementation and verification
 
 The research workflows run locally. Real-market acceptance and production deployment remain open. No order was submitted and no model was promoted.
 
-## Latest private retraining and diagnosis
+## Earlier five-stock retraining and diagnosis
 
 The full TejHQ window for all five selected names was replayed through December 18, 2026. See backend/data/private_tejhq/RESULTS.md and full_evaluation.json. The prior summary is preserved under prior_run. These files remain local. The verified [GitHub commit](https://github.com/ayush1899/Arthalens/commit/33a5353e88c495bac9c2fcce4b6e4466410777b5) on codex/tejhq-walk-forward contains code, tests, dependencies and documentation only.
 

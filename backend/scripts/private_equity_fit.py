@@ -11,7 +11,7 @@ from app.ml.equity_baseline import parse_bars, single_stock
 from scripts.private_tejhq import ROOT, START, SYMBOLS, TERMS
 
 
-def load_panels(root, symbols=SYMBOLS, manifest_name="manifest.json", exclusions=None):
+def load_panels(root, symbols=SYMBOLS, manifest_name="manifest.json", exclusions=None, *, suffix_only=()):
     base = root / "raw"
     manifest = json.loads((base / manifest_name).read_bytes())
     if manifest["terms"] != TERMS or manifest["scope"] != "individual research only":
@@ -39,7 +39,7 @@ def load_panels(root, symbols=SYMBOLS, manifest_name="manifest.json", exclusions
                     if old[-1]["bar_date"] != date(2011, 6, 28) or rows[0]["bar_date"] != date(2011, 6, 29):
                         raise ValueError("Unexpected ticker transition")
                     rows = old + rows
-                if str(rows[0]["bar_date"]) != start or rows[-1]["bar_date"] != end:
+                if (name not in suffix_only and str(rows[0]["bar_date"]) != start) or rows[-1]["bar_date"] != end:
                     raise ValueError("Incomplete date range for " + key)
                 events = read(name)
                 if events["meta"]["symbol"] != name or len(events["data"]) != events["meta"]["count"]:
@@ -51,7 +51,12 @@ def load_panels(root, symbols=SYMBOLS, manifest_name="manifest.json", exclusions
                 exclusions[key] = str(exc)
                 continue
             panels[ex][name] = adjusted
-            details[key] = {"first": start, "last": str(end), "count": len(rows), "adjustments": changes}
+            details[key] = {
+                "first": str(rows[0]["bar_date"]),
+                "last": str(end),
+                "count": len(rows),
+                "adjustments": changes,
+            }
     return panels, details
 
 

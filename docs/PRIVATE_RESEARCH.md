@@ -1,3 +1,5 @@
+> December 2026 · [Application and model diagrams](SYSTEM_GUIDE.md) · [Current results and restart checklist](MONTH_END.md)
+
 # Private stock research
 
 This command is for a single individual's local, non-commercial use. Read the [TejHQ data terms](https://tejhq.dev/data-terms) before running. They cover the service and its added processing. Exchange terms apply independently. Do not publish the data or use this setup for clients or inside a business. Keep the entire backend/data/private_tejhq directory out of deployment contexts and shared backups.
@@ -204,3 +206,68 @@ regularized classification and relative-return regressions under the same
 cost-aware allocation. Portfolio returns are cumulative, exclude dividends,
 and charge 10 bps per side. Six blocks of 21 sessions provide little
 evidence for generalization. Earlier experiments used these market dates.
+
+## Bank results and earnings previews
+
+Run `python -m scripts.bank_audit --personal-only` from backend with the
+existing event study's institutional flow cache. Use `--offline` to replay
+banks_v7.json. Keep data/private_tejhq/banks_v7 private. No orders or
+application predictions use these experiments.
+
+The bank_results.json table contains manually matched quarterly figures
+in INR crore. NII is net interest income. PAT is reported standalone
+profit after tax. PAT divided by NII is a separate feature from nonbank
+profit margins. Forecasts are dated sell-side estimates, generally from
+one research firm, with polls where specified by the linked source.
+They are not a uniform consensus. Original estimates in INR millions
+are divided by 10 and billions multiplied by 100. Published precision
+varies. Result and estimate links are attached to each observation.
+
+For additional rows, verify the forecast was published before the actual
+announcement and matches the same period, issuer, accounting basis and
+units. The date available_after is a conservative data embargo through
+the 15th of the second month after quarter end, not an announcement
+timestamp. Require a longer embargo for later results. Missing estimates
+remain unobserved. Features expire after 100 days and later reports
+replace earlier observations. The surprise denominator has a 5% of NII
+floor to bound the impact of small PAT estimates.
+
+The former event holdout joins the training candidates. The previous
+control uses the old universe and old inputs. The price-only and augmented
+fits share expanded training stocks. Blend combines their probabilities
+and relative scores 75/25 before cost-aware allocation. All models are
+frozen before the first test decision. The test requires 380 matching
+sessions including a 252-session feature warmup, with no backfilling.
+Training still requires full histories. Both exchanges use the same
+nine bank candidates and dates. Do not count dual listings as independent
+trials. Quarterly values repeat over many stock-days. The paired 95%
+interval resamples six 21-session blocks and has limited precision.
+
+## Multisector holdout
+
+From backend, after caching the bank audit inputs, run
+`python -m scripts.sector_audit --personal-only`. Add `--offline` to require
+the local bulk cache. The pinned [TejHQ archive](https://huggingface.co/datasets/tejhq/indian-markets)
+supplies raw prices and split/bonus events for 18 new issuers. Keep the
+private sector_v8 reports, prices and fitted parameters local. Recheck
+permissions before any commercial use.
+
+The linked March and June 2026 figures in scripts/sector_results.json
+use INR crore. PL Capital's March-quarter PAT estimates on page 37 are
+converted from millions. Wipro and Adani Ports use published averages.
+Tata Consumer uses Kotak's estimate in the Informist table. Polycab has
+no estimate here. Reported profit can differ from a broker's adjusted or
+attributable basis. Treat the gap as a noisy signal. Colgate reports
+standalone numbers. Delay March results through May 31 and June results
+through August 15. Expire after 100 days. Sales and bank net interest
+income occupy separate columns.
+
+Compare blend and control on identical training universes. Both weight
+price signals at 75% and the augmented model at 25%. Only blend includes
+the additional nonbank inputs. Equal weight is rebalanced on the same
+schedule. The next-close direction score differs from the open-to-open
+portfolio objective. Returns exclude dividends and include liquidation.
+The 84 decisions precede the October 30 archive cutoff. Training labels
+end before the first decision. These dates overlap earlier studies and
+complete-history selection can introduce survivorship bias. Both exchanges
+share issuers. Four 21-session blocks give very limited uncertainty estimates.

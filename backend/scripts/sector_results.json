@@ -1,0 +1,107 @@
+[
+  {
+    "symbol": "ASIANPAINT",
+    "sector": "paints",
+    "period": "2026-03-31",
+    "available_after": "2026-05-31",
+    "sales": 9246.7,
+    "pat": 1185.49,
+    "results": "https://nsearchives.nseindia.com/corporate/ASIANPAINT_29052026142739_SEIntimationoutcomeFY26.pdf",
+    "estimate": 1010.1,
+    "forecast_day": "2026-04-14",
+    "preview": "https://www.plindia.com/wp-content/uploads/2026/04/IndiaStrategy-14-4-26-PL.pdf"
+  },
+  {
+    "symbol": "BRITANNIA",
+    "sector": "food",
+    "period": "2026-03-31",
+    "available_after": "2026-05-31",
+    "sales": 4718.92,
+    "pat": 679.68,
+    "results": "https://nsearchives.nseindia.com/corporate/BRITANNIA1_07052026204613_Outcome.pdf",
+    "estimate": 652.7,
+    "forecast_day": "2026-04-14",
+    "preview": "https://www.plindia.com/wp-content/uploads/2026/04/IndiaStrategy-14-4-26-PL.pdf"
+  },
+  {
+    "symbol": "DABUR",
+    "sector": "consumer",
+    "period": "2026-03-31",
+    "available_after": "2026-05-31",
+    "sales": 3038.02,
+    "pat": 362,
+    "results": "https://www.dabur.com/press-releases/Dabur-Q4-2025-26-Net-Profit-Surges",
+    "estimate": 332.6,
+    "forecast_day": "2026-04-14",
+    "preview": "https://www.plindia.com/wp-content/uploads/2026/04/IndiaStrategy-14-4-26-PL.pdf"
+  },
+  {
+    "symbol": "COLPAL",
+    "sector": "personal care",
+    "period": "2026-03-31",
+    "available_after": "2026-05-31",
+    "sales": 1595.35,
+    "pat": 353.32,
+    "results": "https://www.colgateinvestors.co.in/news/Announcement-of-Results-for-the-Quarter-and-Year-Ended-March-31%2C-2026",
+    "estimate": 359.5,
+    "forecast_day": "2026-04-14",
+    "preview": "https://www.plindia.com/wp-content/uploads/2026/04/IndiaStrategy-14-4-26-PL.pdf"
+  },
+  {
+    "symbol": "DMART",
+    "sector": "retail",
+    "period": "2026-03-31",
+    "available_after": "2026-05-31",
+    "sales": 17683.86,
+    "pat": 656.42,
+    "results": "https://api.dmartindia.com/corporate/content/file/v1/3/agOkw8H5wxhsBWvm0gbYA7C51777722428/ASL%20-%20Financial%20Results%20for%20Q4%20%26%20Year%20FY%2026.pdf",
+    "estimate": 622.7,
+    "forecast_day": "2026-04-14",
+    "preview": "https://www.plindia.com/wp-content/uploads/2026/04/IndiaStrategy-14-4-26-PL.pdf"
+  },
+  {
+    "symbol": "WIPRO",
+    "sector": "IT",
+    "period": "2026-03-31",
+    "available_after": "2026-05-31",
+    "sales": 24236,
+    "pat": 3501.8,
+    "results": "https://www.wipro.com/newsroom/press-releases/2026/wipro-announces-results-for-the-quarter-and-year-ended-march-31-2026/",
+    "estimate": 3438.9,
+    "forecast_day": "2026-04-15",
+    "preview": "https://www.business-standard.com/markets/news/wipro-share-price-nse-bse-q4-results-profit-revenue-cc-ai-deal-wins-126041500106_1.html"
+  },
+  {
+    "symbol": "ADANIPORTS",
+    "sector": "ports",
+    "period": "2026-06-30",
+    "available_after": "2026-08-15",
+    "sales": 10820.8,
+    "pat": 3620,
+    "results": "https://www.business-standard.com/companies/quarterly-results/adani-ports-q1fy27-profit-revenue-joint-venture-loss-126072900652_1.html",
+    "estimate": 3375,
+    "forecast_day": "2026-07-27",
+    "preview": "https://informistmedia.com/EquityWire/55964/Earnings-Outlook-Adani-Ports-Q1-PAT-growth-likely-to-be-weakest-in-14-qtrs"
+  },
+  {
+    "symbol": "TATACONSUM",
+    "sector": "food",
+    "period": "2026-06-30",
+    "available_after": "2026-08-15",
+    "sales": 5348.8,
+    "pat": 427,
+    "results": "https://www.moneycontrol.com/news/business/earnings/tata-consumer-q1-profit-net-rises-28-yoy-to-rs-427-crore-beats-estimates-revenue-up-12-13982887.html",
+    "estimate": 399,
+    "forecast_day": "2026-07-22",
+    "preview": "https://informistmedia.com/EquityWire/55408/Earnings-Outlook-Foods-business-in-India-to-drive-Tata-Consumer-Q1-PAT"
+  },
+  {
+    "symbol": "POLYCAB",
+    "sector": "electrical",
+    "period": "2026-06-30",
+    "available_after": "2026-08-15",
+    "sales": 8209.73,
+    "pat": 796.65,
+    "results": "https://www.business-standard.com/companies/quarterly-results/polycab-india-q1fy27-profit-revenue-results-126071600658_1.html"
+  }
+]

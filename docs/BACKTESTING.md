@@ -1,3 +1,5 @@
+> December 2026 · [Application and model diagrams](SYSTEM_GUIDE.md) · [Current results and restart checklist](MONTH_END.md)
+
 # Backtesting
 
 The backtester (`app/ml/backtest.py`) performs **walk-forward** validation and
