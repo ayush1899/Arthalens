@@ -166,3 +166,41 @@ apply 10 bps per side including liquidation. Only six BSE holding periods
 are available. Whole 21-session blocks are resampled jointly across issuers
 for the paired accuracy interval. Do not treat overlapping listings as
 independent evidence or a replay as a new prospective test.
+
+## Dated events and regime study
+
+Run `python -m scripts.event_audit --personal-only` in backend with the
+private research dependencies and DuckDB installed. Use `--offline` to
+replay the events_v6.json and flows.parquet cache. Keep data and model
+artifacts private. Results under events_v6 are research comparisons only.
+
+Prices and actions come from TejHQ. Institutional data is adapted from
+[tietiy, NSE FII/DII daily](https://huggingface.co/datasets/tietiy/nse-fii-dii-daily)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We pair
+the provisional cash flows by date, scale net crore values using asinh,
+and use the last earlier observation for up to four calendar days. These
+are shared market signals. Gaps are masked. No archival revision history
+is available. Historical publication timing assumes the dataset's stated
+after-close schedule. No claim of exchange redistribution rights is made.
+
+scripts/research_filings.json is a small manually sourced seed. Each row
+links its issuer result and, where present, the forecast source. Values
+are consolidated INR crore. INFY uses profit attributable to owners, TCS
+uses net profit and FORTIS uses profit after tax. Use the same reporting
+basis for current and prior-year values. Add dated rows in the same schema.
+A filing becomes available the day after publication and expires after 120
+days. Quarterly profit margin and log revenue are separate from surprise
+versus prior-year quarter profit. This seasonal baseline is distinct from
+the optional analyst forecast surprise, which requires a pre-release date.
+Only one analyst estimate is present in this snapshot. Missing indicators
+distinguish absent observations from actual zeros. Consult train_coverage
+and test_coverage in audit.json before interpreting any metric.
+
+The regime features mark negative cross-sectional average 63-session
+returns and average daily volatility over 2% at decision close. Each panel
+uses its own same-session population. Both exchanges use the same final
+126 decisions so dated flows are available before training ends. Compare
+regularized classification and relative-return regressions under the same
+cost-aware allocation. Portfolio returns are cumulative, exclude dividends,
+and charge 10 bps per side. Six blocks of 21 sessions provide little
+evidence for generalization. Earlier experiments used these market dates.

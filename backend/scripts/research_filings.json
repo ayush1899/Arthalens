@@ -1,0 +1,77 @@
+[
+  {
+    "symbol": "INFY",
+    "period": "2025-03-31",
+    "published": "2025-04-17",
+    "revenue": 40925,
+    "profit": 7033,
+    "prior_profit": 7969,
+    "source": "https://nsearchives.nseindia.com/corporate/Infosys_17042025162119_BM_Outcome_April172025.pdf"
+  },
+  {
+    "symbol": "INFY",
+    "period": "2025-06-30",
+    "published": "2025-07-23",
+    "revenue": 42279,
+    "profit": 6921,
+    "prior_profit": 6368,
+    "source": "https://nsearchives.nseindia.com/corporate/Infosys_23072025153626_Outcome23072025.pdf"
+  },
+  {
+    "symbol": "INFY",
+    "period": "2025-12-31",
+    "published": "2026-01-14",
+    "revenue": 45479,
+    "profit": 6654,
+    "prior_profit": 6806,
+    "source": "https://www.infosys.com/investors/documents/exchange-filings/2026/advertisement-pertaining-financial-results-q3fy26.pdf"
+  },
+  {
+    "symbol": "INFY",
+    "period": "2026-03-31",
+    "published": "2026-04-23",
+    "revenue": 46402,
+    "profit": 8501,
+    "prior_profit": 7033,
+    "source": "https://www.infosys.com/investors/documents/exchange-filings/2026/advertisement-pertaining-financial-results-q4fy26.pdf",
+    "estimate": 7508.6,
+    "estimate_day": "2026-04-22",
+    "estimate_source": "https://www.business-standard.com/markets/news/infosys-share-price-nse-bse-q4-results-profit-revenue-cc-gen-ai-iran-war-126042200102_1.html"
+  },
+  {
+    "symbol": "TCS",
+    "period": "2025-06-30",
+    "published": "2025-07-10",
+    "revenue": 63437,
+    "profit": 12760,
+    "prior_profit": 12040,
+    "source": "https://nsearchives.nseindia.com/corporate/TCS_CORPCS_10072025160055_BM_Outcome_-_July_2025__pressrelease.pdf"
+  },
+  {
+    "symbol": "FORTIS",
+    "period": "2025-03-31",
+    "published": "2025-05-20",
+    "revenue": 2007,
+    "profit": 188,
+    "prior_profit": 203,
+    "source": "https://www.fortishealthcare.com/drupal-data/2025-05/FHL%20-%20Q4FY25%20and%20FY25%20Press%20Release.pdf"
+  },
+  {
+    "symbol": "FORTIS",
+    "period": "2026-03-31",
+    "published": "2026-05-22",
+    "revenue": 2365,
+    "profit": 271,
+    "prior_profit": 188,
+    "source": "https://nsearchives.nseindia.com/corporate/FORTIS_22052026202745_finalpressrelaease.pdf"
+  },
+  {
+    "symbol": "FORTIS",
+    "period": "2026-06-30",
+    "published": "2026-08-06",
+    "revenue": 2545,
+    "profit": 273,
+    "prior_profit": 267,
+    "source": "https://bazaarwatch.com/announcement/49909/fortis-healthcare-limited-press-release"
+  }
+]

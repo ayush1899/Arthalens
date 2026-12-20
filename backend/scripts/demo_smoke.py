@@ -24,6 +24,20 @@ def run():
 
     app.mount("/assets", StaticFiles(directory=dist / "assets"))
 
+    # Only the loopback test server serves the SPA through API middleware.
+    # Match the frontend host for Emotion styles without changing API responses.
+    @app.middleware("http")
+    async def spa_styles(request, call_next):
+        response = await call_next(request)
+        if response.headers.get("content-type", "").startswith("text/html") and not request.url.path.startswith("/api"):
+            policy = response.headers.get("Content-Security-Policy", "default-src 'self'")
+            response.headers["Content-Security-Policy"] = policy + "; style-src 'self' 'unsafe-inline'"
+        return response
+
+    @app.get("/arthalens-logo.svg", include_in_schema=False)
+    def logo():
+        return FileResponse(dist / "arthalens-logo.svg")
+
     @app.get("/{route:path}", include_in_schema=False)
     def spa(route: str):
         return FileResponse(dist / "index.html")

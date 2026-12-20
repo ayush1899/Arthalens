@@ -12,10 +12,10 @@ export default function PageHeader({
 }) {
   return (
     <Box
-      sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', mb: 2, gap: 2 }}
+      sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', '& > *': { maxWidth: '100%' }, justifyContent: 'space-between', mb: 2, gap: 2 }}
     >
       <Box>
-        <Typography variant="h1" sx={{ fontSize: '1.75rem' }}>
+        <Typography variant="h1">
           {title}
         </Typography>
         {subtitle && (

@@ -86,10 +86,11 @@ export default function Layout() {
               component={RouterLink}
               to={item.to}
               selected={selected}
+              aria-current={selected ? 'page' : undefined}
               onClick={() => setMobileOpen(false)}
             >
-              <ListItemIcon sx={{ minWidth: 40 }}>{item.icon}</ListItemIcon>
-              <ListItemText primary={item.label} />
+              <ListItemIcon sx={{ minWidth: 35 }}>{item.icon}</ListItemIcon>
+              <ListItemText primaryTypographyProps={{ variant: 'body2' }} primary={item.label} />
             </ListItemButton>
           );
         })}
@@ -104,17 +105,20 @@ export default function Layout() {
         color="default"
         elevation={0}
         sx={{
-          zIndex: theme.zIndex.drawer + 1,
+          width: { md: `calc(100% - ${DRAWER_WIDTH}px)` },
           borderBottom: `1px solid ${theme.palette.divider}`,
         }}
       >
-        <Toolbar sx={{ gap: 1 }}>
+        <Toolbar sx={{ gap: { xs: 0, sm: 1 }, px: { xs: 1.5, sm: 3 } }}>
           {!isDesktop && (
             <IconButton edge="start" onClick={() => setMobileOpen(true)} aria-label="Open navigation">
               <MenuIcon />
             </IconButton>
           )}
-          <Box sx={{ flexGrow: 1 }} />
+          <Typography variant="body2" fontWeight={700} sx={{ flexGrow: 1, display: { xs: 'none', sm: 'block' } }}>
+            {isDesktop ? 'Research workspace' : (meta?.product_name ?? 'ArthaLens')}
+          </Typography>
+          <Box sx={{ flexGrow: 1, display: { sm: 'none' } }} />
           <DataModeBadge />
           <Tooltip title={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>
             <IconButton onClick={toggleMode} aria-label="Toggle colour theme">
@@ -155,9 +159,9 @@ export default function Layout() {
         </Drawer>
       </Box>
 
-      <Box component="main" sx={{ flexGrow: 1, width: { md: `calc(100% - ${DRAWER_WIDTH}px)` } }}>
+      <Box component="main" sx={{ flexGrow: 1, minWidth: 0, width: { xs: '100%', md: `calc(100% - ${DRAWER_WIDTH}px)` } }}>
         <Toolbar />
-        <Container maxWidth="xl" sx={{ py: 3 }}>
+        <Container maxWidth="xl" sx={{ py: { xs: 2, md: 3 }, px: { xs: 1.5, sm: 3, lg: 4 } }}>
           <a href="#main-content" className="skip-link" style={{ position: 'absolute', left: -9999 }}>
             Skip to content
           </a>
