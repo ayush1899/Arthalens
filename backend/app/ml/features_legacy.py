@@ -14,6 +14,28 @@ FEATURE_NAMES = [
     "rsi_14",
     "volume_ratio",
     "momentum_20",
+    "ret_21",
+    "ret_63",
+    "ret_126",
+    "ret_252",
+    "range_pct",
+    "close_location",
+    "gap_pct",
+    "volatility_5",
+    "volatility_60",
+    "volume_z20",
+    "dollar_volume_log",
+    "sma20_gap",
+    "sma50_gap",
+    "sma200_gap",
+    "rsi_7",
+    "rsi_21",
+    "atr_pct",
+    "drawdown_63",
+    "high_52w_gap",
+    "low_52w_gap",
+    "weekday_sin",
+    "weekday_cos",
 ]
 
 
@@ -45,7 +67,7 @@ def _rsi(closes: list[float], end: int, period: int = 14) -> float | None:
     avg_gain = gains / period
     avg_loss = losses / period
     if avg_loss == 0:
-        return 100.0
+        return 100.0 if avg_gain else 50.0
     rs = avg_gain / avg_loss
     return 100.0 - (100.0 / (1.0 + rs))
 
@@ -54,6 +76,9 @@ def build_features(bars: list[dict]) -> FeatureMatrix:
     """Build a feature matrix. Row t uses only bars[0..t] (point-in-time safe)."""
     closes = [float(b["close"]) for b in bars]
     volumes = [float(b.get("volume", 0)) for b in bars]
+    highs = [float(b.get("high", b["close"])) for b in bars]
+    lows = [float(b.get("low", b["close"])) for b in bars]
+    opens = [float(b.get("open", b["close"])) for b in bars]
     dates = [b["bar_date"] for b in bars]
 
     rows: list[list[float]] = []
@@ -71,12 +96,46 @@ def build_features(bars: list[dict]) -> FeatureMatrix:
         sma_gap = (sma5 - sma20) / sma20 if sma20 else 0.0
         rets_20 = [math.log(closes[i] / closes[i - 1]) for i in range(t - 19, t + 1) if closes[i - 1]]
         vol_20 = (sum((r) ** 2 for r in rets_20) / len(rets_20)) ** 0.5 if rets_20 else 0.0
-        rsi = (_rsi(closes, t) or 50.0) / 100.0
+        rsi = _rsi(closes, t) / 100.0
         avg_vol = _sma(volumes, 20, t) or (volumes[t] or 1.0)
         volume_ratio = (volumes[t] / avg_vol) if avg_vol else 1.0
         momentum_20 = (closes[t] / closes[t - 20] - 1.0) if closes[t - 20] else 0.0
+        def total_return(window: int) -> float:
+            base = closes[max(0, t - window)]
+            return closes[t] / base - 1.0 if base else 0.0
 
-        rows.append([ret_1, ret_5, ret_10, sma_gap, vol_20, rsi, volume_ratio, momentum_20])
+        rets = [math.log(closes[i] / closes[i - 1]) for i in range(max(1, t - 59), t + 1) if closes[i - 1] > 0]
+        vol5 = math.sqrt(sum(x*x for x in rets[-5:]) / max(1, len(rets[-5:])))
+        vol60 = math.sqrt(sum(x*x for x in rets) / max(1, len(rets)))
+        vol_window = volumes[max(0, t - 19):t + 1]
+        avg_v = sum(vol_window) / len(vol_window) if vol_window else 0
+        std_v = math.sqrt(sum((v - avg_v) ** 2 for v in vol_window) / len(vol_window)) if vol_window else 0
+        prior_vol_window = volumes[max(0, t - 20):t]
+        prior_avg = sum(prior_vol_window) / len(prior_vol_window) if prior_vol_window else 0.0
+        prior_std = math.sqrt(sum((v-prior_avg)**2 for v in prior_vol_window) / len(prior_vol_window)) if prior_vol_window else 0.0
+        volume_z = (volumes[t] - prior_avg) / prior_std if prior_std else 0.0
+        sma50 = _sma(closes, 50, t) or closes[t]
+        sma200 = _sma(closes, 200, t) or closes[t]
+        rsi7 = _rsi(closes, t, 7) / 100
+        rsi21 = (_rsi(closes, t, 21) if t >= 21 else 50) / 100
+        true_ranges = [max(highs[i]-lows[i], abs(highs[i]-closes[i-1]), abs(lows[i]-closes[i-1]))
+                       for i in range(max(1, t-13), t+1)]
+        atr_pct = (sum(true_ranges)/len(true_ranges))/closes[t] if true_ranges and closes[t] else 0
+        peak63 = max(closes[max(0, t-62):t+1])
+        maxhigh = max(highs[max(0, t-251):t+1])
+        minlow = min(lows[max(0, t-251):t+1])
+        weekday = dates[t].weekday() if hasattr(dates[t], "weekday") else 0
+        extra = [total_return(21), total_return(63), total_return(126), total_return(252),
+                 (highs[t]-lows[t])/closes[t] if closes[t] else 0,
+                 ((closes[t]-lows[t])/(highs[t]-lows[t])) if highs[t] > lows[t] else .5,
+                 opens[t]/closes[t-1]-1 if t and closes[t-1] else 0,
+                 vol5, vol60, volume_z, math.log1p(max(0, closes[t]*volumes[t])),
+                 closes[t]/sma20-1 if sma20 else 0, closes[t]/sma50-1 if sma50 else 0,
+                 closes[t]/sma200-1 if sma200 else 0, rsi7, rsi21, atr_pct,
+                 closes[t]/peak63-1 if peak63 else 0, closes[t]/maxhigh-1 if maxhigh else 0,
+                 closes[t]/minlow-1 if minlow else 0, math.sin(2*math.pi*weekday/5),
+                 math.cos(2*math.pi*weekday/5)]
+        rows.append([ret_1, ret_5, ret_10, sma_gap, vol_20, rsi, volume_ratio, momentum_20, *extra])
         out_dates.append(dates[t])
         out_closes.append(closes[t])
 

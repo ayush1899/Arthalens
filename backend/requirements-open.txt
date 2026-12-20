@@ -1,0 +1,2 @@
+# In addition to base requirements and the temporal research dependencies
+catboost==1.2.10

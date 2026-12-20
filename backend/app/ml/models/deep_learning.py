@@ -1,21 +1,11 @@
-"""Deep learning models for time-series financial forecasting.
-
-Implements LSTM, Bidirectional LSTM, Temporal Fusion Transformer (TFT),
-and N-BEATS using PyTorch with proper point-in-time safety.
-
-All models:
-- Accept sequences of features (no future leakage)
-- Output calibrated probabilities (0, 1) for class membership
-- Support early stopping on validation data
-- Track training history for diagnostics
-"""
+"""PyTorch LSTM and GRU research models. Softmax outputs require separate calibration."""
 
 from __future__ import annotations
 
 import logging
 import warnings
-from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -89,7 +79,7 @@ class LSTMModel:
             globals()['torch'] = torch
         except ImportError:
             logger.warning(
-                "PyTorch not installed. Using mock model that returns random predictions. "
+                "PyTorch unavailable. Sequence training disabled. "
                 "Install with: pip install torch"
             )
             globals()['torch'] = None
@@ -136,17 +126,10 @@ class LSTMModel:
             f"n_features={n_features}, classes={unique_classes}"
         )
         
-        # If PyTorch not available, use mock model
-        if globals().get('torch') is None:
-            self.trained = True
-            return {
-                'status': 'mock',
-                'message': 'PyTorch not installed; using mock predictions',
-                'epochs_trained': 0,
-            }
-        
-        torch = globals()['torch']
-        
+        if globals().get("torch") is None:
+            raise RuntimeError("PyTorch required for recurrent models")
+        torch = globals()["torch"]
+        torch.manual_seed(self.config.random_state)
         # Normalize features
         self.scaler = FeatureScaler()
         X_train_scaled = self.scaler.fit_transform(X_train)
@@ -158,6 +141,7 @@ class LSTMModel:
         
         # Build model
         self.model = BiLSTMClassifier(
+            recurrent_type=getattr(self, "recurrent_type", "lstm"),
             input_size=n_features,
             hidden_size=self.config.hidden_size,
             num_layers=self.config.num_layers,
@@ -179,6 +163,9 @@ class LSTMModel:
         self.model = self.model.to(device)
         
         best_epoch = 0
+        best_state = None
+        self.best_val_loss = float("inf")
+        self.patience_counter = 0
         for epoch in range(self.config.epochs):
             # Training step
             train_loss, train_acc = self._train_epoch(
@@ -210,6 +197,8 @@ class LSTMModel:
                     self.best_val_loss = val_loss
                     self.patience_counter = 0
                     best_epoch = epoch
+                    best_state = {k: value.detach().cpu().clone()
+                                  for k, value in self.model.state_dict().items()}
                 else:
                     self.patience_counter += 1
                     
@@ -231,6 +220,8 @@ class LSTMModel:
                         f"train_loss={train_loss:.4f}, train_acc={train_acc:.4f}"
                     )
         
+        if best_state is not None:
+            self.model.load_state_dict(best_state)
         self.trained = True
         logger.info(f"LSTM training complete. Best validation loss: {self.best_val_loss:.4f} at epoch {best_epoch}")
         
@@ -265,6 +256,7 @@ class LSTMModel:
             outputs = model(batch_x)
             loss = criterion(outputs, batch_y)
             loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
             optimizer.step()
             
             total_loss += loss.item() * len(batch_y)
@@ -314,7 +306,7 @@ class LSTMModel:
             
         Returns:
             Calibrated probabilities, shape (n_samples, 3)
-            Columns: [prob_down, prob_neutral, prob_up]
+            Columns follow training label order (down, up, neutral for make_labels).
             
         Raises:
             ValueError: If model not trained
@@ -325,13 +317,9 @@ class LSTMModel:
         if X.ndim != 3:
             raise ValueError(f"Expected 3D array, got shape {X.shape}")
         
-        # Mock model fallback
         if self.model is None:
-            n_samples = len(X)
-            # Random uniform probabilities
-            probs = np.ones((n_samples, 3)) / 3
-            return probs
-        
+            raise RuntimeError("No fitted recurrent model")
+
         torch = globals()['torch']
         self.model.eval()
         device = next(self.model.parameters()).device
@@ -363,21 +351,15 @@ class LSTMModel:
         self.temperature = temperature
 
 
-class BiLSTMClassifier:
-    """Bidirectional LSTM classifier (PyTorch module).
-    
-    When PyTorch is available, this is instantiated as a torch.nn.Module.
-    Otherwise it's a placeholder.
-    """
-    
-    def __new__(cls, **kwargs):
-        """Create PyTorch module if available, else placeholder."""
-        try:
-            import torch
-            return torch.nn.Module.__new__(cls)
-        except ImportError:
-            return object.__new__(cls)
-    
+try:
+    from torch.nn import Module as _Module
+except ImportError:
+    _Module = object
+
+
+class BiLSTMClassifier(_Module):
+    """Recurrent classifier with a three-class output layer."""
+
     def __init__(
         self,
         input_size: int,
@@ -386,13 +368,15 @@ class BiLSTMClassifier:
         dropout: float,
         bidirectional: bool = True,
         use_layer_norm: bool = True,
+        recurrent_type: str = "lstm",
     ):
         """Initialize bidirectional LSTM."""
         try:
             import torch.nn as nn
             super().__init__()
             
-            self.lstm = nn.LSTM(
+            layer = nn.GRU if recurrent_type == "gru" else nn.LSTM
+            self.lstm = layer(
                 input_size=input_size,
                 hidden_size=hidden_size,
                 num_layers=num_layers,
@@ -422,13 +406,14 @@ class BiLSTMClassifier:
         Returns:
             Logits, shape (batch_size, 3)
         """
-        import torch.nn.functional as F
+        import torch
         
         # LSTM
-        lstm_out, _ = self.lstm(x)
+        _, state = self.lstm(x)
+        hidden = state[0] if isinstance(state, tuple) else state
         
         # Take last output
-        last_out = lstm_out[:, -1, :]
+        last_out = torch.cat((hidden[-2], hidden[-1]), dim=1) if self.lstm.bidirectional else hidden[-1]
         
         # Layer normalization
         if self.layer_norm is not None:
@@ -482,145 +467,30 @@ class FeatureScaler:
         return (X - self.mean) / self.std
 
 
-class TransformerModel:
-    """Transformer-based model for time-series forecasting.
-    
-    Uses multi-head self-attention to capture long-range dependencies
-    without the vanishing gradient issues of RNNs.
-    
-    Note: Full transformer implementation requires PyTorch.
-    When PyTorch unavailable, returns random predictions.
-    """
-    
-    def __init__(self, config: DeepLearningConfig):
-        """Initialize Transformer model.
-        
-        Args:
-            config: DeepLearningConfig instance
-        """
-        self.config = config
-        self.model = None
-        self.scaler = None
-        self.trained = False
-        self.training_history: Dict[str, List[float]] = {
-            'train_loss': [],
-            'val_loss': [],
-        }
-        
-        logger.info(
-            "TransformerModel: Full transformer implementation requires PyTorch. "
-            "Install with: pip install torch"
-        )
-    
-    def fit(
-        self,
-        X_train: np.ndarray,
-        y_train: np.ndarray,
-        X_val: Optional[np.ndarray] = None,
-        y_val: Optional[np.ndarray] = None,
-        verbose: bool = True,
-    ) -> Dict[str, Any]:
-        """Train transformer (mock implementation).
-        
-        Args:
-            X_train: Training sequences
-            y_train: Training labels
-            X_val: Validation sequences (optional)
-            y_val: Validation labels (optional)
-            verbose: Print progress
-            
-        Returns:
-            Training statistics
-        """
-        self.trained = True
-        logger.warning("TransformerModel.fit: Using mock model (PyTorch not installed)")
-        return {
-            'status': 'mock',
-            'message': 'Full transformer requires PyTorch',
-            'epochs_trained': 0,
-        }
-    
-    def predict(self, X: np.ndarray) -> np.ndarray:
-        """Generate predictions.
-        
-        Args:
-            X: Feature sequences
-            
-        Returns:
-            Calibrated probabilities
-        """
-        if not self.trained:
-            raise ValueError("Model must be fitted before prediction")
-        
-        n_samples = len(X)
-        return np.ones((n_samples, 3)) / 3  # Uniform random
+class GRUModel(LSTMModel):
+    """GRU using the shared recurrent training and inference pipeline."""
+
+    recurrent_type = "gru"
 
 
-class NBeatsModel:
-    """N-BEATS (Neural Basis Expansion Analysis) for time-series.
-    
-    Pure PyTorch implementation of univariate forecasting model
-    that creates basis expansion of historical values.
-    
-    When PyTorch unavailable, returns random predictions.
-    """
-    
+class _UnavailableSequenceModel:
     def __init__(self, config: DeepLearningConfig):
-        """Initialize N-BEATS model.
-        
-        Args:
-            config: DeepLearningConfig instance
-        """
         self.config = config
-        self.model = None
         self.trained = False
-        self.training_history: Dict[str, List[float]] = {
-            'train_loss': [],
-            'val_loss': [],
-        }
-    
-    def fit(
-        self,
-        X_train: np.ndarray,
-        y_train: np.ndarray,
-        X_val: Optional[np.ndarray] = None,
-        y_val: Optional[np.ndarray] = None,
-        verbose: bool = True,
-    ) -> Dict[str, Any]:
-        """Train N-BEATS model (mock implementation).
-        
-        Args:
-            X_train: Training sequences, shape (n_samples, sequence_length, n_features)
-            y_train: Training labels
-            X_val: Validation sequences (optional)
-            y_val: Validation labels (optional)
-            verbose: Print progress
-            
-        Returns:
-            Training statistics
-        """
-        self.trained = True
-        logger.warning("NBeatsModel.fit: Using mock model (PyTorch not installed)")
-        return {
-            'status': 'mock',
-            'message': 'N-BEATS requires PyTorch',
-            'epochs_trained': 0,
-        }
-    
-    def predict(self, X: np.ndarray) -> np.ndarray:
-        """Generate predictions.
-        
-        Args:
-            X: Feature sequences
-            
-        Returns:
-            Calibrated probabilities
-        """
-        if not self.trained:
-            raise ValueError("Model must be fitted before prediction")
-        
-        n_samples = len(X)
-        return np.ones((n_samples, 3)) / 3  # Uniform random
+
+    def fit(self, *args, **kwargs):
+        raise RuntimeError(f"{type(self).__name__} training is unavailable")
+
+    def predict(self, *args, **kwargs):
+        raise RuntimeError(f"{type(self).__name__} has no trained artifact")
+
+
+class TransformerModel(_UnavailableSequenceModel):
+    """Reserved interface. No transformer artifact has been configured."""
+
+
+class NBeatsModel(_UnavailableSequenceModel):
+    """Reserved interface. No N-BEATS artifact has been configured."""
 
 
 def create_sequences(
