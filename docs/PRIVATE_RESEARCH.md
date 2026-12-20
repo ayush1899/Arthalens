@@ -65,3 +65,142 @@ the next open, rebalance every 21 sessions and liquidate at the final open.
 The base fee is 10 basis points per side. Returns exclude dividends and
 additional tax and liquidity effects. Replaying this snapshot is replication,
 not another independent test.
+
+## Signal audit on additional issuers
+
+Run `python -m scripts.signal_audit --personal-only` from backend. Use
+`--offline` for the existing signals_v3.json snapshot. The output under
+data/private_tejhq/signals_v3 includes a local report, validation results,
+input digest, prediction digest, exclusions, coefficients and XGBoost models.
+Do not publish these files or use them for live decisions.
+
+The prior universe contains all issuers from the transfer audit. The next
+36 symbols are fixed in the script. Alternating positions supply additional
+training issuers and a separate test cohort. History and calendar checks can
+reduce counts for each exchange. They condition the experiment on continued
+availability, so results are subject to selection and survivorship bias.
+Earlier studies used overlapping dates. Treat this as an issuer holdout,
+not a prospective trial. Replaying the same inputs does not refresh it.
+
+The prior row uses the previous feature design and prior training issuers.
+Standard repeats that design with more issuers. Enhanced adds risk-scaled
+price shocks, gap and intraday moves, momentum excluding the latest month,
+relative ranks, volatility and volume interactions. Blend combines the two
+linear classifiers with a shallow XGBoost classifier (25/25/50). Each
+cross-sectional feature uses only contemporaneous members of its own panel.
+
+Use the chronological validation period to minimize next-close Brier loss.
+The independent 21-session portfolio comparison chooses the best return at
+20 bps per side across equal weighting and two cost-aware ridge allocations.
+The last validation liquidation precedes the first test decision. Retrain
+on all resolved training labels before that decision, then freeze models
+and choices. The prior active portfolio is a diagnostic control. The prior
+study's selected passive strategy is represented by the equal-weight row.
+All portfolios charge entry, rebalance and exit fees. Report cumulative
+price returns at 10 bps per side alongside stressed returns. The paired
+accuracy interval resamples whole 21-session blocks across all test issuers.
+Intervals with few blocks should be interpreted cautiously.
+
+## Separate earlier windows and prospective scoring
+
+From backend, run `python -m scripts.context_audit --personal-only` or
+append `--offline` to use temporal_v4.json. Keep the output local. The
+snapshot directory name under data/private_tejhq/temporal_v4 is the input
+manifest digest. A later fetch creates a new dated input snapshot.
+
+All v3 issuers are now development candidates. The fixed FRESH list is
+held out on both exchanges. Complete histories and aligned calendars are
+required. This conditions eligibility on later availability. The last
+historical exits precede the v3 first decisions. These are retrospective
+dates that were previously used for development. Each estimator and its
+selection step here use only training issuers and resolved earlier prices.
+The previous candidate set is revalidated on its former training universe
+for the same earlier windows. The short BSE window permits only three
+21-session blocks and does not support a reliable profitability conclusion.
+
+The new classifier blends stock and market interactions with the earlier
+ensemble. The allocation candidate combines a regularized cross-sectional
+rank regression with the earlier relative-return model. Validation selects
+by Brier score and separately by returns at double transaction costs.
+Equal weighting remains eligible. Results are cumulative price returns
+after fees, excluding dividends, taxes and market impact beyond those fees.
+
+A separate refit saves the next-session probabilities and next-open weights
+to pending.json. To score without retraining, run
+`python -m scripts.score_context --personal-only SNAPSHOT` with the
+64-character directory name. This downloads updated prices for held issuers.
+Append `--offline` to score against the current temporal_v4.json cache.
+The command verifies the prediction digest and anchor closes. Direction is
+scored after one session. Portfolio results need 22 subsequent opens for
+a 21-session holding period including liquidation. Null outcomes mean
+there is insufficient subsequent history. Keep the original snapshot.
+
+## Pooled signal evaluation
+
+From backend run `python -m scripts.pooled_audit --personal-only`. Add
+`--offline` to replay pooled_v5.json. Keep data/private_tejhq/pooled_v5
+private. Each input digest identifies a snapshot with coefficients, trees,
+model choices, stress tests and a report. The experiment is isolated from
+application forecasts, order routing and the previous pending snapshots.
+
+The former context holdout joins training. Exclude all new test issuers
+from each exchange's fit, validation, scaling and source models. Require
+complete calendars. This favors surviving stocks and conditions eligibility
+on later availability. The evaluation dates overlap earlier experiments.
+The prior control repeats the earlier training universe and aggregate
+selection procedure at the same cutoffs as the expanded fit.
+
+Compare local models with a mix of risk-scaled moves and peer ranks.
+On BSE, test an additional equal blend of local and older NSE forecasts.
+The source uses only NSE development issuers and its final label must
+precede the first BSE feature date. Never concatenate prices across venues.
+Minimize validation Brier loss for next-close direction. For allocation,
+replay each half independently at double fees. Require positive excess
+in both halves and more than five basis points over equal weighting for
+the entire stressed validation period. Otherwise retain equal weights.
+This threshold is a research choice. It does not guarantee future returns.
+
+The report includes diagnostic alternatives. Use the validation choices
+for the main comparison. Returns are cumulative, exclude dividends and
+apply 10 bps per side including liquidation. Only six BSE holding periods
+are available. Whole 21-session blocks are resampled jointly across issuers
+for the paired accuracy interval. Do not treat overlapping listings as
+independent evidence or a replay as a new prospective test.
+
+## Dated events and regime study
+
+Run `python -m scripts.event_audit --personal-only` in backend with the
+private research dependencies and DuckDB installed. Use `--offline` to
+replay the events_v6.json and flows.parquet cache. Keep data and model
+artifacts private. Results under events_v6 are research comparisons only.
+
+Prices and actions come from TejHQ. Institutional data is adapted from
+[tietiy, NSE FII/DII daily](https://huggingface.co/datasets/tietiy/nse-fii-dii-daily)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We pair
+the provisional cash flows by date, scale net crore values using asinh,
+and use the last earlier observation for up to four calendar days. These
+are shared market signals. Gaps are masked. No archival revision history
+is available. Historical publication timing assumes the dataset's stated
+after-close schedule. No claim of exchange redistribution rights is made.
+
+scripts/research_filings.json is a small manually sourced seed. Each row
+links its issuer result and, where present, the forecast source. Values
+are consolidated INR crore. INFY uses profit attributable to owners, TCS
+uses net profit and FORTIS uses profit after tax. Use the same reporting
+basis for current and prior-year values. Add dated rows in the same schema.
+A filing becomes available the day after publication and expires after 120
+days. Quarterly profit margin and log revenue are separate from surprise
+versus prior-year quarter profit. This seasonal baseline is distinct from
+the optional analyst forecast surprise, which requires a pre-release date.
+Only one analyst estimate is present in this snapshot. Missing indicators
+distinguish absent observations from actual zeros. Consult train_coverage
+and test_coverage in audit.json before interpreting any metric.
+
+The regime features mark negative cross-sectional average 63-session
+returns and average daily volatility over 2% at decision close. Each panel
+uses its own same-session population. Both exchanges use the same final
+126 decisions so dated flows are available before training ends. Compare
+regularized classification and relative-return regressions under the same
+cost-aware allocation. Portfolio returns are cumulative, exclude dividends,
+and charge 10 bps per side. Six blocks of 21 sessions provide little
+evidence for generalization. Earlier experiments used these market dates.

@@ -8,7 +8,7 @@ export default defineConfig({
       command: 'python -m scripts.demo_smoke',
       cwd: '../backend',
       url: 'http://127.0.0.1:18743/login',
-      timeout: 60000,
+      timeout: 240000,
     },
   } : {}),
   testDir: './e2e',
