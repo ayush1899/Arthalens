@@ -27,6 +27,10 @@ def summary(reports, excluded):
     for ex, r in reports.items():
         if r.get("exposure"):
             lines[5] = "Candidate invests fully. Managed scales candidate. Matched scales equal weight."
+        base = "blend" if r.get("exposure") else "control"
+        if "defensive" in r["direction"]:
+            base = "candidate"
+            lines[5] = "Defensive holds half in cash. Compare half_equal and half_candidate at identical exposure."
         lo, hi = r["accuracy_interval"]
         lines.extend(
             [
@@ -35,8 +39,8 @@ def summary(reports, excluded):
                 "",
                 f"Training {len(r['train'])}. Final training label {r['last_label']}.",
                 f"Held out {', '.join(r['held'])}.",
-                f"Paired accuracy change interval versus {'blend' if r.get('exposure') else 'control'} "
-                f"(4 blocks) {100 * lo:+.2f} to {100 * hi:+.2f} pp.",
+                f"Paired accuracy change interval versus {base} "
+                f"({len(r.get('exposure') or range(4))} blocks) {100 * lo:+.2f} to {100 * hi:+.2f} pp.",
                 f"Test coverage includes {r['test_forecast_days']} stock-days with nonbank estimates.",
                 "",
                 "| Model | Accuracy | Brier | Net | Double fees | Drawdown |",

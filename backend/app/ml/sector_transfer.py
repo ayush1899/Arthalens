@@ -9,7 +9,7 @@ from app.ml.signal_transfer import direction, replay, signals
 from app.ml.stock_transfer import fit_frozen, predict_frozen
 
 
-def compare(train, test, releases, flows, rows, sectors, count, additions=None):
+def compare(train, test, releases, flows, rows, sectors, count, additions=None, defensive=False):
     if set(train) & set(test) or not test:
         raise ValueError("Invalid issuer partition")
     held, calendar, y, _, prices = panel(test)
@@ -52,6 +52,14 @@ def compare(train, test, releases, flows, rows, sectors, count, additions=None):
         s["earnings_only_change"] = 0.75 * s["price"] + 0.25 * score
         p["candidate"] = 0.5 * (prob + p["price"])
         s["candidate"] = 0.5 * (score + s["price"])
+    if defensive:
+        # Shrink toward recent breadth using only returns known at the decision close.
+        from app.ml.features_legacy import FEATURE_NAMES
+
+        up = y[:, :, FEATURE_NAMES.index("ret_1")] > 0
+        rate = np.cumsum(up.mean(axis=1)) / np.arange(1, len(up) + 1)
+        weight = np.minimum(np.arange(1, len(up) + 1) / 210, 0.1)
+        p["defensive"] = p["candidate"] + weight[:, None] * (rate[:, None] - p["candidate"])
     actual = prices.transpose(1, 0, 2)
     metrics, hits = direction(p, actual)
     portfolios = replay(s, actual[1:, :, 0], 0.001)
@@ -74,8 +82,13 @@ def compare(train, test, releases, flows, rows, sectors, count, additions=None):
                 }
             )
         diff = hits["candidate"].astype(float) - hits["blend"]
-    blocks = diff.reshape(4, 21, -1).mean(axis=(1, 2))
-    boot = np.random.default_rng(721).choice(blocks, (4000, 4)).mean(axis=1)
+    if defensive:
+        from app.ml.exposure import half_budget
+
+        portfolios.update(half_budget(y, s["candidate"], actual[1:, :, 0], 0.001))
+        diff = hits["defensive"].astype(float) - hits["candidate"]
+    blocks = diff.reshape(count // 21, 21, -1).mean(axis=(1, 2))
+    boot = np.random.default_rng(721).choice(blocks, (4000, len(blocks))).mean(axis=1)
     return {
         "train": names,
         "held": held,

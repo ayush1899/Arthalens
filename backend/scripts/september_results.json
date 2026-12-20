@@ -1,0 +1,46 @@
+[
+  {
+    "symbol": "TCS",
+    "sales": 73188,
+    "pat": 13884,
+    "estimate": 13643.9,
+    "period": "2026-09-30",
+    "available_after": "2026-10-08",
+    "forecast_day": "2026-10-06",
+    "preview": "https://idbicapital.com/InstitutionReport/Uploads/IT%20Services_Q2FY27EP_06102026.pdf",
+    "results": "https://www.tcs.com/who-we-are/newsroom/press-release/tcs-financial-results-q2-fy-2027"
+  },
+  {
+    "symbol": "HCLTECH",
+    "sales": 35620,
+    "pat": 5132,
+    "estimate": 4883.8,
+    "period": "2026-09-30",
+    "available_after": "2026-10-12",
+    "forecast_day": "2026-10-06",
+    "preview": "https://idbicapital.com/InstitutionReport/Uploads/IT%20Services_Q2FY27EP_06102026.pdf",
+    "results": "https://nsearchives.nseindia.in/corporate/HCLTECH_12102026165747_FinancialResults.pdf"
+  },
+  {
+    "symbol": "WIPRO",
+    "sales": 24753,
+    "pat": 3201,
+    "estimate": 3321,
+    "period": "2026-09-30",
+    "available_after": "2026-10-15",
+    "forecast_day": "2026-10-06",
+    "preview": "https://idbicapital.com/InstitutionReport/Uploads/IT%20Services_Q2FY27EP_06102026.pdf",
+    "results": "https://www.business-standard.com/companies/quarterly-results/wipro-q2-results-net-profit-falls-1-4-to-3-200-6-cr-revenue-rises-9-126101500857_1.html"
+  },
+  {
+    "symbol": "INFY",
+    "sales": 49244,
+    "pat": 7823,
+    "estimate": 7687.8,
+    "period": "2026-09-30",
+    "available_after": "2026-10-23",
+    "forecast_day": "2026-10-06",
+    "preview": "https://idbicapital.com/InstitutionReport/Uploads/IT%20Services_Q2FY27EP_06102026.pdf",
+    "results": "https://www.infosys.com/investors/documents/exchange-filings/2026/advertisement-pertaining-financial-results-q2fy27.pdf"
+  }
+]

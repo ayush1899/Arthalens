@@ -4,7 +4,52 @@ Continue on **major-release-v1.0.0**. Read the [application guide](SYSTEM_GUIDE.
 for the six diagrams. Historical phase reports describe earlier checkpoints.
 Keep the incumbent unchanged. The risk experiment remains private and unpromoted.
 
-## What lost money
+## Later-date replay and forward gate
+
+TejHQ status still ended December 18, 2026. Earlier studies already reached that
+date. The following is a historical replay, with dates overlapping other runs.
+It does not establish prospective performance. Retain the incumbent.
+
+[September results](../backend/scripts/september_results.json) pair the October 6
+IDBI Capital preview with TCS, HCLTech, Wipro and Infosys results in INR crore.
+Estimate figures were divided by ten from INR millions. Accounting adjustments
+may differ. Four unique reports produced 163 eligible stock-days per venue.
+All four were on the evaluation side. The nonbank feature group trained on only
+three NSE and five BSE quarters. Both exchanges used the same 20 held-out names.
+The other 109 NSE and 138 BSE names supplied training labels through October 15.
+The first decision was October 16. Trading ran October 19 through December 18.
+
+| Replay after 10 bps per side | NSE | BSE |
+|---|---:|---:|
+| Fully invested equal weight | 9.556% | 9.487% |
+| Fully invested candidate | 9.599% | 9.583% |
+| Half invested equal weight | 4.736% | 4.704% |
+| Half invested candidate | 4.758% | 4.751% |
+| Defensive portfolio | 4.897% | 4.883% |
+| Defensive maximum drawdown | −1.190% | −1.194% |
+| Candidate accuracy | 51.310% | 51.667% |
+| Defensive accuracy | 51.429% | 51.429% |
+
+The defensive probability mixes up to 10% observed breadth since the first
+decision into the candidate probability. The separate allocation rule holds
+50% cash at each rebalance and tilts the stock weights toward lower 20-session
+volatility. Compare with half_candidate to isolate the tilt. Cash earns zero.
+Price returns exclude dividends. Two 21-session blocks give little evidence
+of repeatability. The gains largely reflect the rising basket.
+
+From backend use the local environment described below. Run
+`python -m scripts.later_audit --personal-only --replay` for the cached study.
+Reports and parameters stay in data/private_tejhq/later_v10/replay/2026-12-18.
+For the next evaluation preserve the old archive, prepare a new checksum-verified
+manifest in the same private raw directory and refresh dated flows and filings.
+Run `python -m scripts.later_audit --personal-only --manifest NEW.json` with
+the new filename. Without --replay the runner requires 44 distinct aligned
+sessions after December 18 and rejects overlap with local forward runs. Keep
+those folders and check other studies separately before claiming unseen dates.
+Use the tracked [.env.example](../.env.example) for configuration. Keep local
+credentials, licensed history and fitted parameters out of source control.
+
+## What lost money in the earlier study
 
 In the prior 18-stock run the equal-weight baskets lost about 2.48% and 2.43%
 before fees on NSE and BSE. The previous fully invested blend lost 2.39% and 2.26%

@@ -22,3 +22,22 @@ def risk_replay(raw, scores, opens, fee):
         k: {name: rebalanced(opens, w, c) for name, c in (("gross", 0), ("net", fee), ("stress", 2 * fee))}
         for k, w in plans.items()
     }, list(exposure.values())
+
+
+def half_budget(raw, scores, opens, fee):
+    """Constant risk allocation with a limited inverse volatility tilt."""
+    active = cautious_weights(scores, fee)
+    plans = {"half_equal": {}, "half_candidate": {}, "defensive": {}}
+    for i, w in active.items():
+        inverse = 1 / np.maximum(raw[i, :, FEATURE_NAMES.index("volatility_20")], 0.005)
+        tilt = np.clip(inverse / np.mean(inverse), 0.5, 1.5)
+        target = w * (0.75 + 0.25 * tilt)
+        plans["half_equal"][i] = np.full(len(w), 0.5 / len(w))
+        plans["half_candidate"][i] = 0.5 * w
+        plans["defensive"][i] = 0.5 * target / target.sum()
+    return {
+        key: {
+            name: rebalanced(opens, weights, cost) for name, cost in (("net", fee), ("gross", 0), ("stress", fee * 2))
+        }
+        for key, weights in plans.items()
+    }
