@@ -146,3 +146,61 @@ def score(models, blind, exchange, expected_days=None):
     report["accuracy_change_interval"] = np.quantile(sample, [0.025, 0.975]).tolist()
     report["model_digest"] = hashlib.sha256(json.dumps(models, sort_keys=True).encode()).hexdigest()
     return report
+
+
+def cautious_weights(scores, fee):
+    """Shrink small relative forecasts toward equal weight, including round-trip costs."""
+    n = scores.shape[1]
+    active = np.zeros(n)
+    weights = {}
+    for i in range(0, len(scores), HORIZON):
+        edge = scores[i] - scores[i].mean()
+        residual = np.sign(edge) * np.maximum(abs(edge) - 2 * fee, 0)
+        tilt = np.tanh(residual / 0.02)
+        # Zero-sum target, maximum active exposure of 30% of each benchmark weight.
+        active = 0.5 * active + 0.5 * 0.15 * (tilt - tilt.mean())
+        weights[i] = (1 + active) / n
+    return weights
+
+
+def validate_tilt(x, quotes, start, fee):
+    # End liquidation strictly before the first blind decision.
+    blocks = min(36, (start - 84) // HORIZON)
+    if blocks < 4:
+        return {"enabled": False, "blocks": max(0, blocks)}
+    origin = start - 2 - blocks * HORIZON
+    inner = fit_frozen(x, quotes, origin)
+    _, s = predict_frozen(inner, x[origin : start - 2])
+    opens = quotes[origin + 1 : start, :, 0]
+    active = cautious_weights(s, fee)
+    passive = {i: np.full(s.shape[1], 1 / s.shape[1]) for i in active}
+    trial = rebalanced(opens, active, 2 * fee)
+    base = rebalanced(opens, passive, 2 * fee)
+    return {"enabled": trial["return"] > base["return"], "blocks": blocks, "tilt": trial, "equal": base}
+
+
+def audit_transfer(train, blind, core, exchange):
+    report = evaluate(train, blind, core, exchange)
+    cfg = specification(exchange)
+    fee = cfg["one_way"]
+    _, _, x, q = build(train)
+    start = len(x) - 2 - cfg["holdout"]
+    validation = validate_tilt(x, q, start, fee)
+    _, _, test, quotes = build(blind)
+    _, scores = predict_frozen(report["models"]["expanded"], test[start:-2])
+    opens = quotes[start + 1 :, :, 0]
+    small = cautious_weights(scores, fee)
+    equal = {i: np.full(len(blind), 1 / len(blind)) for i in small}
+    realized = opens[HORIZON::HORIZON] / opens[:-1:HORIZON] - 1
+    spread = [float((allocation(scores[i]) - equal[i]) @ r) for i, r in zip(small, realized, strict=True)]
+    report["mean_active_block_return"] = float(np.mean(spread))
+    report["positive_active_blocks"] = sum(v > 0 for v in spread)
+    report["validation"] = validation
+    report["equal_gross"] = rebalanced(opens, equal, 0)
+    report["cautious"] = {
+        "net": rebalanced(opens, small, fee),
+        "gross": rebalanced(opens, small, 0),
+        "double_cost": rebalanced(opens, small, 2 * fee),
+    }
+    report["selected_net"] = report["cautious"]["net"] if validation["enabled"] else report["equal_weight"]
+    return report

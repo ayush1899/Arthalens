@@ -70,3 +70,44 @@ def test_simultaneous_split_bonus_and_other_securities(subject):
     )
     assert events == {"2024-01-02": 4}
     assert adjusted[-1]["close"] == 100
+
+
+def test_cautious_weights_respect_costs_and_history():
+    from app.ml.stock_transfer import cautious_weights
+
+    scores = np.zeros((42, 4))
+    scores[0] = [-0.001, 0, 0, 0.001]
+    scores[21] = [-0.1, 0, 0.03, 0.07]
+    w = cautious_weights(scores, 0.001)
+    np.testing.assert_allclose(w[0], 0.25)
+    assert w[21][0] < 0.25 < w[21][-1]
+    assert min(w[21]) >= 0.7 / 4
+    assert max(w[21]) <= 1.3 / 4
+    assert w[21].sum() == pytest.approx(1)
+
+
+def test_tilt_validation_cannot_see_holdout():
+    from app.ml.stock_transfer import validate_tilt
+
+    rng = np.random.default_rng(30)
+    x = rng.normal(size=(330, 4, 6))
+    quotes = rng.uniform(40, 80, size=(330, 4, 2))
+    before = validate_tilt(x, quotes, 220, 0.001)
+    assert before["enabled"] == (before["tilt"]["return"] > before["equal"]["return"])
+    x[220:] = np.nan
+    quotes[220:] = np.nan
+    assert before == validate_tilt(x, quotes, 220, 0.001)
+    assert not validate_tilt(x, quotes, 110, 0.001)["enabled"]
+
+
+def test_fresh_holdout_and_passive_fallback():
+    from app.ml.stock_transfer import audit_transfer
+    from scripts.transfer_audit import DEVELOPMENT, FRESH
+
+    assert not set(DEVELOPMENT).intersection(FRESH)
+    bars = {s: generate_bars(s, 100, end=date(2025, 1, 1), count=540) for s in "ABCDEFGH"}
+    train = {s: bars[s] for s in "ABCDE"}
+    test = {s: bars[s] for s in "FGH"}
+    report = audit_transfer(train, test, "ABC", "BSE")
+    assert report["selected_net"] == report["equal_weight"]
+    assert report["equal_gross"]["return"] >= report["equal_weight"]["return"]

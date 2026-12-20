@@ -36,3 +36,32 @@ This requests daily OHLCV from the start of each venue's available TejHQ history
 The last 756 NSE or 126 BSE decisions are held out. The final training label precedes the first decision. A regularised logistic classifier predicts next-close direction. A separate ridge regression predicts relative price returns over 21 sessions, from the next open to a later open. Half of capital is equal weighted and half is allocated to the highest-scoring half of stocks. The comparator holds equal weights on the same rebalancing dates. The simulated cost is 10 basis points on each side and includes liquidation. All returns exclude dividends. The portfolio results and direction accuracy measure different targets.
 
 Each input manifest has a private directory under backend/data/private_tejhq/expanded with a RESULTS.md summary and audit.json containing date boundaries, sample counts, model parameters, prediction digests and sensitivity to fees. Compare the model digests across the two evaluations. Accuracy change intervals resample 21-session blocks jointly across stocks. Six blocks on BSE provide particularly limited evidence. Neither group is a prospective trial. Selecting surviving issuers and requiring complete histories can bias results.
+
+## Cost-aware transfer audit
+
+Run `python -m scripts.transfer_audit --personal-only` from backend. Use
+`--offline` to replay the cached transfer_v2.json manifest. Keep all output
+under data/private_tejhq/transfer_v2 local. The manifest digest identifies
+the input snapshot. This experiment is isolated from trading and serving.
+
+The two earlier evaluation cohorts are now development data. The 20-stock
+control and expanded fit share a separate, fixed issuer holdout. The dates
+overlap earlier work. Require complete matching sessions on each exchange,
+which favors surviving issuers. Inspect exclusions before interpreting results.
+
+Compare the next-close classifier separately from the 21-session relative
+return model. The old allocation gives the top half a fixed tilt even when
+forecasts nearly tie. The new allocation subtracts a round-trip cost hurdle
+from each centered forecast magnitude, smoothly caps deviations at 30% of
+each equal weight, and averages new and previous tilts. A separate chronological
+training window of 4 to 36 blocks must beat equal weights at double fees
+before any tilt is used. With less history or a failed comparison, selected_net
+is passive. Report the cautious portfolio separately even when inactive.
+This rule limits exposure to weak signals and cannot guarantee excess returns.
+
+The local audit records gross and net performance, turnover, drawdown,
+validation, prediction hashes and frozen parameters. All replays enter at
+the next open, rebalance every 21 sessions and liquidate at the final open.
+The base fee is 10 basis points per side. Returns exclude dividends and
+additional tax and liquidity effects. Replaying this snapshot is replication,
+not another independent test.
