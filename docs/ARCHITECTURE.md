@@ -1,6 +1,8 @@
+> December 2026 · [Application and model diagrams](SYSTEM_GUIDE.md) · [Current results and restart checklist](MONTH_END.md)
+
 # Architecture
 
-Bharat Market Advisor is a **modular monolith**: one deployable backend with
+ArthaLens is a **modular monolith**: one deployable backend with
 clearly separated domains that could later be split into services.
 
 ## High-level

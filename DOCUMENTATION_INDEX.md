@@ -1,3 +1,5 @@
+> December 2026 · [Application and model diagrams](docs/SYSTEM_GUIDE.md) · [Current results and restart checklist](docs/MONTH_END.md)
+
 # ArthaLens Documentation Index
 
 ## 📋 Quick Navigation

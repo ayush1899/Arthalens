@@ -9,7 +9,7 @@ from app.ml.signal_transfer import direction, replay, signals
 from app.ml.stock_transfer import fit_frozen, predict_frozen
 
 
-def compare(train, test, releases, flows, rows, sectors, count):
+def compare(train, test, releases, flows, rows, sectors, count, additions=None):
     if set(train) & set(test) or not test:
         raise ValueError("Invalid issuer partition")
     held, calendar, y, _, prices = panel(test)
@@ -25,6 +25,10 @@ def compare(train, test, releases, flows, rows, sectors, count):
     models["previous"] = fit_frozen(z, q, start)
     extra, development = financial_features(names, days[:start], sectors, "sales")
     models["expanded"] = fit_frozen(np.concatenate((z, extra), axis=2), q, start)
+    if additions:
+        extended, development = financial_features(names, days[:start], sectors + additions, "sales")
+        models["updated"] = fit_frozen(np.concatenate((z, extended), axis=2), q, start)
+        del extended
     del x, z, extra
     if days[start:] != calendar:
         raise ValueError("Unaligned dates")
@@ -40,9 +44,36 @@ def compare(train, test, releases, flows, rows, sectors, count):
     s["blend"] = 0.75 * s["price"] + 0.25 * s["expanded"]
     for values in (p, s):
         values["control"] = 0.75 * values["price"] + 0.25 * values["previous"]
+    if additions:
+        current, evidence = financial_features(held, calendar[:-2], sectors + additions, "sales")
+        prob, score = predict_frozen(models["updated"], np.concatenate((z, current), axis=2))
+        # Hold the original mix fixed to isolate the effect of new earnings rows.
+        p["earnings_only_change"] = 0.75 * p["price"] + 0.25 * prob
+        s["earnings_only_change"] = 0.75 * s["price"] + 0.25 * score
+        p["candidate"] = 0.5 * (prob + p["price"])
+        s["candidate"] = 0.5 * (score + s["price"])
     actual = prices.transpose(1, 0, 2)
     metrics, hits = direction(p, actual)
+    portfolios = replay(s, actual[1:, :, 0], 0.001)
+    exposure = []
+    attribution = []
     diff = hits["blend"].astype(float) - hits["control"]
+    if additions:
+        from app.ml.exposure import risk_replay
+
+        managed, exposure = risk_replay(y, s["candidate"], actual[1:, :, 0], 0.001)
+        portfolios.update(managed)
+        opens = actual[1:, :, 0]
+        for i, fraction in enumerate(exposure):
+            first = i * 21
+            attribution.append(
+                {
+                    "entry": str(calendar[first + 1]),
+                    "exposure": fraction,
+                    "equal_gross": float(np.mean(opens[first + 21] / opens[first] - 1)),
+                }
+            )
+        diff = hits["candidate"].astype(float) - hits["blend"]
     blocks = diff.reshape(4, 21, -1).mean(axis=(1, 2))
     boot = np.random.default_rng(721).choice(blocks, (4000, 4)).mean(axis=1)
     return {
@@ -56,7 +87,9 @@ def compare(train, test, releases, flows, rows, sectors, count):
         "test_quarters": evidence,
         "test_forecast_days": int(current[:, :, 3].sum()),
         "direction": metrics,
-        "portfolios": replay(s, actual[1:, :, 0], 0.001),
+        "portfolios": portfolios,
+        "exposure": exposure,
+        "attribution": attribution,
         "accuracy_interval": np.quantile(boot, [0.025, 0.975]).tolist(),
         "production_eligible": False,
     }, models

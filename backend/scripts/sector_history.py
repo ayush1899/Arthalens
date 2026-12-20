@@ -49,12 +49,12 @@ def acquire(ex, year, tree, offline):
     return out
 
 
-def holdout(ex, calendar, excluded, offline):
+def holdout(ex, calendar, excluded, offline, symbols=HELD):
     days = calendar[-(252 + max(120, N + 2)) :]
     if days[-1] != END or len(days) != 252 + max(120, N + 2):
         raise ValueError("Missing reference dates")
-    bars = {s: [] for s in HELD}
-    actions = {s: [] for s in HELD}
+    bars = {s: [] for s in symbols}
+    actions = {s: [] for s in symbols}
     for tree in ["prices_adjusted", "actions"]:
         files = [str(acquire(ex.lower(), year, tree, offline)) for year in range(days[0].year, END.year + 1)]
         with duckdb.connect() as db:
@@ -63,11 +63,12 @@ def holdout(ex, calendar, excluded, offline):
                 query = """select symbol,date as bar_date,open,high,low,close,volume from src
                          where symbol in (select unnest(?)) and date between ? and ?
                          and (?='BSE' or series='EQ') order by symbol,date"""
-                cur = db.execute(query, [list(HELD), days[0], END, ex])
+                cur = db.execute(query, [list(symbols), days[0], END, ex])
                 target = bars
             else:
                 cur = db.execute(
-                    "select * from src where symbol in (select unnest(?)) and type in ('bonus','split')", [list(HELD)]
+                    "select * from src where symbol in (select unnest(?)) and type in ('bonus','split')",
+                    [list(symbols)],
                 )
                 target = actions
             fields = [f[0] for f in cur.description]

@@ -1,3 +1,5 @@
+> December 2026 · [Application and model diagrams](SYSTEM_GUIDE.md) · [Current results and restart checklist](MONTH_END.md)
+
 # Private stock research
 
 This command is for a single individual's local, non-commercial use. Read the [TejHQ data terms](https://tejhq.dev/data-terms) before running. They cover the service and its added processing. Exchange terms apply independently. Do not publish the data or use this setup for clients or inside a business. Keep the entire backend/data/private_tejhq directory out of deployment contexts and shared backups.

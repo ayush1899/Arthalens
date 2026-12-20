@@ -1,0 +1,57 @@
+[
+  {
+    "symbol": "HCLTECH",
+    "sales": 33872,
+    "pat": 4076,
+    "estimate": 4646.3,
+    "results": "https://www.hcltech.com/sites/default/files/document/open/quarter-results/2026-01/HCLTech_Q3_FY26_Investor_Release_0.pdf",
+    "available_after": "2026-01-12",
+    "period": "2025-12-31",
+    "forecast_day": "2026-01-05",
+    "preview": "https://images.assettype.com/bloombergquint/2026-01-05/a98j0ws8/Deven_Choksey_Research___IT_Sector_Earnings_Preview_Q3FY26E.pdf"
+  },
+  {
+    "symbol": "INFY",
+    "sales": 45479,
+    "pat": 6654,
+    "estimate": 7490.6,
+    "results": "https://www.infosys.com/investors/reports-filings/quarterly-results/2025-2026/q3/documents/q3-and-9m-fy26-financial-results-auditorsreports.pdf",
+    "available_after": "2026-01-14",
+    "period": "2025-12-31",
+    "forecast_day": "2026-01-05",
+    "preview": "https://images.assettype.com/bloombergquint/2026-01-05/a98j0ws8/Deven_Choksey_Research___IT_Sector_Earnings_Preview_Q3FY26E.pdf"
+  },
+  {
+    "symbol": "HCLTECH",
+    "sales": 33981,
+    "pat": 4488,
+    "estimate": 4716,
+    "results": "https://nsearchives.nseindia.com/corporate/HCLTECH_21042026180629_InvestorRelease.pdf",
+    "available_after": "2026-04-21",
+    "period": "2026-03-31",
+    "forecast_day": "2026-04-20",
+    "preview": "https://www.business-standard.com/markets/news/hcl-technologies-hcltech-share-price-nse-bse-q4-results-profit-revenue-cc-ai-deal-wins-126042000100_1.html"
+  },
+  {
+    "symbol": "MARICO",
+    "sales": 3333,
+    "pat": 391,
+    "estimate": 409.2,
+    "results": "https://marico.com/investorspdf/Information_%20Update%20_May%20_5_2026.pdf",
+    "available_after": "2026-05-05",
+    "period": "2026-03-31",
+    "forecast_day": "2026-04-14",
+    "preview": "https://www.plindia.com/wp-content/uploads/2026/04/IndiaStrategy-14-4-26-PL.pdf"
+  },
+  {
+    "symbol": "NESTLEIND",
+    "sales": 6747.79,
+    "pat": 1110.9,
+    "estimate": 955.7,
+    "results": "https://www.nestle.in/sites/g/files/pydnoa451/files/2026-04/AFRs31032026signed.pdf",
+    "available_after": "2026-04-21",
+    "period": "2026-03-31",
+    "forecast_day": "2026-04-14",
+    "preview": "https://www.plindia.com/wp-content/uploads/2026/04/IndiaStrategy-14-4-26-PL.pdf"
+  }
+]
