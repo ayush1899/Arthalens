@@ -27,6 +27,7 @@ frontend/test-results/
 # Data / artifacts
 *.sqlite3
 *.db
+backend/data/
 backend/app/ml/artifacts/*.joblib
 backend/app/ml/artifacts/*.json
 !backend/app/ml/artifacts/.gitkeep

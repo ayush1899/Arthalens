@@ -182,3 +182,14 @@ export interface ForecastOutcomeEvaluation {
   pending: number;
   evaluated_at: string;
 }
+
+export interface LocalAiStatus {
+  available: boolean;
+  model_available?: boolean;
+  model: string;
+  provider: string;
+  models?: string[];
+  base_url?: string;
+  error?: string;
+  text?: string;
+}

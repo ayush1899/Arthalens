@@ -180,6 +180,14 @@ def test_forecast_endpoint(client, auth_headers):
     assert "out_of_sample_performance" in body
 
 
+def test_local_ollama_status_endpoint(client, auth_headers):
+    r = client.get("/api/forecast/ai-status", headers=auth_headers())
+    assert r.status_code == 200
+    body = r.json()
+    assert body["provider"] == "local-ollama"
+    assert body["model"]
+
+
 def test_daily_forecast_report_requires_auth_and_returns_snapshot(client, auth_headers, monkeypatch):
     from app.services import daily_report_service
 

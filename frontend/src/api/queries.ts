@@ -4,6 +4,7 @@ import { useAuth, type AuthUser } from '@/store/auth';
 import type {
   DailyMarketReport,
   ForecastOutcomeEvaluation,
+  LocalAiStatus,
   IndexDTO,
   Meta,
   NewsItem,
@@ -282,5 +283,20 @@ export function useEvaluateForecastOutcomes() {
   return useMutation<ForecastOutcomeEvaluation>({
     mutationFn: async () =>
       (await api.post('/forecast/evaluate-outcomes')).data,
+  });
+}
+
+export function useLocalAiStatus() {
+  return useQuery<LocalAiStatus>({
+    queryKey: ['forecast', 'local-ai-status'],
+    queryFn: async () => (await api.get('/forecast/ai-status')).data,
+    refetchInterval: 60_000,
+  });
+}
+
+export function useLocalAiBrief() {
+  return useMutation<LocalAiStatus>({
+    mutationFn: async () =>
+      (await api.post('/forecast/ai-brief')).data,
   });
 }

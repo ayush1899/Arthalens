@@ -13,6 +13,8 @@ import {
   useEvaluateForecastOutcomes,
   useForecast,
   useForecastLearning,
+  useLocalAiBrief,
+  useLocalAiStatus,
 } from '@/api/queries';
 import type { ForecastLearningStatus, ForecastOutcomeEvaluation } from '@/api/types';
 import { formatIST } from '@/lib/format';
@@ -32,6 +34,8 @@ export default function ForecastLab() {
   const report = useDailyMarketReport();
   const learning = useForecastLearning();
   const evaluateOutcomes = useEvaluateForecastOutcomes();
+  const localAi = useLocalAiStatus();
+  const localAiBrief = useLocalAiBrief();
   const [assetFilter, setAssetFilter] = useState('all');
   const [search, setSearch] = useState('');
   const filteredItems = (report.data?.items ?? []).filter((item) => {
@@ -78,6 +82,47 @@ export default function ForecastLab() {
           {learning.isLoading && <LinearProgress sx={{ mt: 2 }} />}
           {learning.data && (
             <LearningDashboard learning={learning.data} evaluation={evaluateOutcomes.data} />
+          )}
+        </CardContent>
+      </Card>
+
+      <Card variant="outlined" sx={{ mb: 3 }}>
+        <CardContent>
+          <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" spacing={2}>
+            <Box>
+              <Typography variant="h4">Local Ollama market intelligence</Typography>
+              <Typography color="text.secondary">
+                Private on-device model for educational language summaries only. Numerical scores remain produced by the tested XGBoost/backtest pipeline.
+              </Typography>
+            </Box>
+            <Button
+              variant="outlined"
+              disabled={localAiBrief.isPending || !localAi.data?.available}
+              onClick={() => localAiBrief.mutate()}
+            >
+              {localAiBrief.isPending ? 'Generating locally…' : 'Generate local AI brief'}
+            </Button>
+          </Stack>
+          {localAi.data && (
+            <Stack direction="row" spacing={1} sx={{ mt: 2 }} flexWrap="wrap" useFlexGap>
+              <Chip
+                size="small"
+                color={localAi.data.available && localAi.data.model_available ? 'success' : 'warning'}
+                label={
+                  localAi.data.available && localAi.data.model_available
+                    ? `Ollama ready · ${localAi.data.model}`
+                    : `Ollama unavailable · ${localAi.data.model}`
+                }
+              />
+              {localAi.data.base_url && (
+                <Chip size="small" variant="outlined" label={localAi.data.base_url} />
+              )}
+            </Stack>
+          )}
+          {localAiBrief.data?.text && (
+            <Alert severity={localAiBrief.data.available ? 'success' : 'warning'} sx={{ mt: 2 }}>
+              {localAiBrief.data.text}
+            </Alert>
           )}
         </CardContent>
       </Card>

@@ -93,6 +93,8 @@ class Settings(BaseSettings):
     bullion_api_key: str = ""
     open_market_enabled: bool = True
     open_market_cache_minutes: int = 5
+    ollama_base_url: str = "http://127.0.0.1:11434"
+    ollama_model: str = "arthalens-market"
 
     @field_validator("cors_origins", mode="before")
     @classmethod

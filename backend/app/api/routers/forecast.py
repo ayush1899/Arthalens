@@ -15,9 +15,26 @@ from app.ml.features import build_features
 from app.models.forecast import Forecast, ModelDefinition
 from app.models.user import User
 from app.providers.registry import get_registry
-from app.services import catalog, daily_report_service, forecast_service, learning_service
+from app.services import catalog, daily_report_service, forecast_service, learning_service, ollama_service
 
 router = APIRouter()
+
+
+@router.get("/ai-status")
+def ai_status(
+    user: User = Depends(get_current_user),
+) -> dict:
+    return ollama_service.ollama_service.health()
+
+
+@router.post("/ai-brief")
+def ai_brief(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    report = daily_report_service.get_or_create_daily_report(db)
+    learning = learning_service.learning_status(db)
+    return ollama_service.ollama_service.generate_market_brief(report, learning)
 
 
 @router.post("/evaluate-outcomes")
