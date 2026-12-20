@@ -65,3 +65,38 @@ the next open, rebalance every 21 sessions and liquidate at the final open.
 The base fee is 10 basis points per side. Returns exclude dividends and
 additional tax and liquidity effects. Replaying this snapshot is replication,
 not another independent test.
+
+## Signal audit on additional issuers
+
+Run `python -m scripts.signal_audit --personal-only` from backend. Use
+`--offline` for the existing signals_v3.json snapshot. The output under
+data/private_tejhq/signals_v3 includes a local report, validation results,
+input digest, prediction digest, exclusions, coefficients and XGBoost models.
+Do not publish these files or use them for live decisions.
+
+The prior universe contains all issuers from the transfer audit. The next
+36 symbols are fixed in the script. Alternating positions supply additional
+training issuers and a separate test cohort. History and calendar checks can
+reduce counts for each exchange. They condition the experiment on continued
+availability, so results are subject to selection and survivorship bias.
+Earlier studies used overlapping dates. Treat this as an issuer holdout,
+not a prospective trial. Replaying the same inputs does not refresh it.
+
+The prior row uses the previous feature design and prior training issuers.
+Standard repeats that design with more issuers. Enhanced adds risk-scaled
+price shocks, gap and intraday moves, momentum excluding the latest month,
+relative ranks, volatility and volume interactions. Blend combines the two
+linear classifiers with a shallow XGBoost classifier (25/25/50). Each
+cross-sectional feature uses only contemporaneous members of its own panel.
+
+Use the chronological validation period to minimize next-close Brier loss.
+The independent 21-session portfolio comparison chooses the best return at
+20 bps per side across equal weighting and two cost-aware ridge allocations.
+The last validation liquidation precedes the first test decision. Retrain
+on all resolved training labels before that decision, then freeze models
+and choices. The prior active portfolio is a diagnostic control. The prior
+study's selected passive strategy is represented by the equal-weight row.
+All portfolios charge entry, rebalance and exit fees. Report cumulative
+price returns at 10 bps per side alongside stressed returns. The paired
+accuracy interval resamples whole 21-session blocks across all test issuers.
+Intervals with few blocks should be interpreted cautiously.
